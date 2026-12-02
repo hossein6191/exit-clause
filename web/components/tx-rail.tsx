@@ -13,11 +13,13 @@ import { failureOf, invalidateReads, isMock, movesMoney, txStatus, txUrl } from 
 import { STAGES } from "@/lib/rpc";
 import type { TxStatus } from "@/lib/types";
 import { cx } from "@/lib/cx";
+import { isDone } from "@/lib/rpc";
 
 /** The in-memory contract of mock mode answers at once, so its rail moves faster. */
 const POLL_MS = isMock ? 700 : 3000;
 
-const isFinal = (s: TxStatus) => s.undetermined || s.status === "FINALIZED" || s.status === "CANCELED" || s.status === "UNDETERMINED";
+/** Final only once FINALIZED carries its execution result (Studio v0.123), or cancelled / undetermined. */
+const isFinal = (s: TxStatus) => isDone(s);
 
 /** Polls txStatus(hash) until it is final. The status is kept with its hash, so a new hash never shows an old result. */
 export function useTxStatus(hash: string | null): TxStatus | null {

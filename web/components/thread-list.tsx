@@ -53,11 +53,16 @@ export function rowLine(r: Request, me: string | undefined, now: number, judging
     deadline: r.deadline,
     replies: r.replies.length,
     repliesLeft: r.repliesLeft,
-    memberStatus: memberStatusOf(r),
+    memberStatus: r.membershipStatus || memberStatusOf(r),
     end: r.end,
     feeAtto: r.feeAtto,
     heldAtto: r.heldAtto,
     refundedAtto: r.refundedAtto,
+    verdict: r.verdict,
+    appealUntil: r.appealUntil,
+    appealWindow: r.appealWindow,
+    canAppeal: r.canAppeal,
+    appellant: r.appeal.appellant,
     judging: judging ? "busy" : undefined,
   });
 }
@@ -77,7 +82,7 @@ export function ThreadRow({ r, me, selected, judging }: { r: Request; me?: strin
       >
         {selected && <span aria-hidden="true" className="absolute top-0 bottom-0 left-0 w-[3px] bg-postal" />}
         <div className="flex items-baseline justify-between gap-2">
-          <span className={cx("truncate text-[14px]", r.status === "open" ? "font-semibold" : "font-medium text-ink-2")}>{r.planName}</span>
+          <span className={cx("truncate text-[14px]", r.status === "open" || r.status === "judged" || r.status === "appealed" ? "font-semibold" : "font-medium text-ink-2")}>{r.planName}</span>
           <Time at={lastAt(r)} className="shrink-0" />
         </div>
         <div className="mt-0.5 flex items-center justify-between gap-2">

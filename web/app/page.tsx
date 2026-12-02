@@ -47,7 +47,8 @@ const SAMPLES: Sample[] = [
       deadline: 0,
       closedAt: 2 * HOUR - 4 * MIN,
       feeAtto: DEMO_PLANS[0].feeAtto,
-      refundedAtto: "0",
+      // Cancelled two minutes into a fifteen-minute period: thirteen fifteenths come back, rounded down.
+      refundedAtto: ((BigInt(DEMO_PLANS[0].feeAtto) * 13n) / 15n).toString(),
     },
   },
   {
@@ -239,14 +240,15 @@ function Welcome({ now }: { now: number }) {
       <p className="mt-2 text-[15px] leading-relaxed text-ink-2">
         &ldquo;Cancel anytime&rdquo; is on every gym leaflet and streaming plan, until the reply asks you to phone a care line, or to answer an offer first. Here a provider opens a
         plan, a member pays the fee for one period, and <strong className="text-ink">the contract holds that fee until the period ends</strong>. When the member cancels, the
-        provider&apos;s reply is read by the network against one fixed rule in the same transaction, and stamped. A reply that stalls gives that month back at once.
+        provider&apos;s reply is read by the network against one fixed rule in the same transaction, and stamped. A reply that stalls gives that month back; an honoured one gives back the unused part, pro-rata.
+        The side a stamp went against may appeal it once, with a bond.
       </p>
 
       <Section title="The rule every reply is read against" hint="One sentence in the contract. No provider writes its own." className="mt-6">
         <RuleBlock />
       </Section>
 
-      <Section title="A sample thread" hint="A member cancels; the provider asks for a phone call; the network stamps it and the fee goes back in the same transaction.">
+      <Section title="A sample thread" hint="A member cancels; the provider asks for a phone call; the network stamps it stalled, and the fee goes back once it settles.">
         <Thread t={sample} />
         <p className="mt-6 text-[13.5px] text-ink-2">{moneyLine(sample)}</p>
       </Section>

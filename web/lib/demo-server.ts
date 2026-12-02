@@ -9,6 +9,7 @@ import type { Address } from "viem";
 
 import { contractAddress, isMock, readPlan, readRequest, studio } from "./chain";
 import { cleanKey, keyProblem } from "./demo-key";
+import { quoteFees } from "./fees";
 import { DEMO_LIMITS, createLimiter } from "./demo-limit";
 import { demoPlanByName, demoReplyProblem } from "./demo-plans";
 import type { DemoStatus } from "./types";
@@ -69,11 +70,14 @@ export async function sendDemoReply(request: string): Promise<DemoAnswer> {
   try {
     const hash = await serial(async () => {
       const client = createClient({ chain: studio, account: a });
+      // Studio v0.123: every write carries the fees quoted for it (lib/fees.ts), paid from the demo provider's balance.
+      const fees = await quoteFees(client);
       return client.writeContract({
         address: contractAddress() as Address,
         functionName: "reply",
         args: [request, text],
         value: 0n,
+        fees,
       });
     });
     if (typeof hash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new Error("no hash");

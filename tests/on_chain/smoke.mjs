@@ -388,17 +388,19 @@ console.log(`\n[${stamp()}] ---- 4: B is stalled, nobody appeals, the money wait
 // against appeals with the reason that side would write. If the second reading leaves the first verdict, D tries a
 // reply that puts the end a month out. Both are recorded as they fell.
 const upheldCase = async (key, who, mid, reply, msg) => {
-  if (!st.ids[key]) {
+  // section 2 already cancelled C's membership and saved the request as "RC"; D cancels here, as "RD"
+  const rk = "R" + key;
+  if (!st.ids[rk]) {
     if (!st.ids[mid]) {
       const j = await call("join1" + who, who, "join", ["P1"], { value: FEE1, watch: [who], expect: { [who]: -FEE1 } });
       st.ids[mid] = j.j?.membership; save();
       ok(`${who.toUpperCase()} joins P1 with exactly 0.5 GEN`, fine(j) && j.j?.ok === true, j.j?.membership);
     }
     const c = await call("cancel" + key, who, "cancel", [st.ids[mid], msg]);
-    st.ids[key] = c.j?.request; st.reqRole[c.j?.request] = who; save();
+    st.ids[rk] = c.j?.request; st.reqRole[c.j?.request] = who; save();
     ok(`${who.toUpperCase()} cancels ${st.ids[mid]}: request ${c.j?.request}`, fine(c) && c.j?.ok === true, c.msg.slice(0, 120));
   }
-  const rid = st.ids[key];
+  const rid = st.ids[rk];
   const r = await call("reply" + key, "provider", "reply", [rid, reply], { watch: [who], expect: { [who]: 0n } });
   const first = r.j?.verdict;
   ok(`PROVIDER replies to ${who.toUpperCase()}: "${reply.slice(0, 60)}...": ${first} (${r.j?.mask}); nothing moves yet`, fine(r) && ["honoured", "stalled", "unclear"].includes(first) && moved(r, who, 0n), `${votes(r)}  ${r.msg.slice(0, 160)}`);

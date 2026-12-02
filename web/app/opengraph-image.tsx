@@ -20,7 +20,7 @@ export default async function OpengraphImage() {
   const stream = DEMO_PLANS[1];
   const message = MESSAGE_CHIPS[1].value;
   const headline = "Cancel anytime, enforced.";
-  const sub = "The month's fee is held until the month ends. A reply that stalls a cancellation gives that month back, in the same transaction.";
+  const sub = "The month's fee is held until the month ends. A reply that stalls a cancellation gives that month back; either side may appeal once.";
   const stamp = "STALLED · MONTH REFUNDED";
   const fonts = await plexFonts(["Exit Clause", headline, sub, stamp, stream.name, stream.reply, message, "Member Provider to the provider of Cancellation 0.3 GEN back to the member"].join(" "));
   const sans = fonts.length ? "Plex Sans" : undefined;

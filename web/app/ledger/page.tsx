@@ -52,7 +52,7 @@ export default function LedgerPage() {
           <Section title="Stamps" hint="Every reply gets one word from the network; a window that ran out lapses by rule." className="mt-6">
             <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Tile label="Honoured" value={s.honoured} tone="honoured" note="the reply confirmed it" />
-              <Tile label="Stalled" value={s.stalled} tone="stalled" note="month refunded at once" />
+              <Tile label="Stalled" value={s.stalled} tone="stalled" note="month refunded" />
               <Tile label="Lapsed" value={s.lapsed} tone="stalled" note="no answer in time" />
               <Tile label="Unclear replies" value={s.unclearReplies} tone="unclear" note={`of ${s.replies} replies read`} />
             </dl>
@@ -62,7 +62,15 @@ export default function LedgerPage() {
               <Tile label="Held now" value={gen(s.heldAtto)} note="fees of running periods" />
               <Tile label="Back to members" value={gen(s.refundedAtto)} note={`${s.refunds} refunds`} />
               <Tile label="To providers" value={gen(s.collectedAtto)} note={`${s.collections} collections`} />
-              <Tile label="Refused joins" value={s.refusedJoins} note={`${gen(s.returnedAtto)} returned in the same tx`} />
+              <Tile label="Refused payments" value={s.refusedPayments} note={`${gen(s.returnedAtto)} returned in the same tx`} />
+            </dl>
+          </Section>
+          <Section title="Appeals" hint="The side a verdict went against may appeal it once, with a bond; the second reading is final.">
+            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Tile label="Appeals" value={s.appeals} note={`${s.appeals - s.upheld - s.dismissed} waiting to be read`} />
+              <Tile label="Upheld" value={s.upheld} tone="honoured" note={`${gen(s.bondsBackAtto)} of bonds returned`} />
+              <Tile label="Dismissed" value={s.dismissed} tone="stalled" note={`${gen(s.bondsPaidAtto)} of bonds paid to the other side`} />
+              <Tile label="Contract balance" value={gen(s.balanceAtto)} note={`fees held + ${gen(s.bondsHeldAtto)} of bonds`} />
             </dl>
           </Section>
           <Section title="Activity" hint="Plans opened, memberships paid and cancellations sent, since the contract was deployed.">

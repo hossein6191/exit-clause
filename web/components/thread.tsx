@@ -129,8 +129,10 @@ export type ThreadData = {
   provider: string;
   message: string;
   sentAt: number;
-  replies: { text: string; verdict: Verdict; at: number }[];
+  replies: { text: string; verdict: Verdict; at: number; appealed?: string }[];
   status: RequestStatus;
+  /** the one appeal, when there is one */
+  appeal?: { appellant: string; reply: number; reason: string; verdict: string; outcome: string; at: number; decidedAt: number };
   deadline: number;
   closedAt: number;
   closedBy: string;
@@ -163,7 +165,35 @@ export function Thread({ t, me, freshFrom = Infinity, className }: { t: ThreadDa
         >
           <p className="break-words whitespace-pre-wrap">{r.text}</p>
         </Card>
-      ))}
+      )).flatMap((card, i) =>
+        t.appeal && t.appeal.reply === i + 1 && t.appeal.appellant
+          ? [
+              card,
+              <Card
+                key={`appeal-${i}`}
+                who={t.appeal.appellant === "member" ? "member" : "provider"}
+                name={`Appeal by the ${t.appeal.appellant}`}
+                address={t.appeal.appellant === "member" ? t.member : t.provider}
+                me={me}
+                at={t.appeal.at}
+                indent={t.appeal.appellant !== "member"}
+                note={`against reply ${t.appeal.reply}, with a bond · read once more with this reason, finally`}
+              >
+                <p className="break-words whitespace-pre-wrap">{t.appeal.reason}</p>
+                <p className="mt-2 text-[13px] text-ink-2" data-testid="appeal-outcome">
+                  {t.appeal.outcome === "pending" || !t.appeal.outcome ? (
+                    "Waiting to be read: anyone may press Read the appeal."
+                  ) : (
+                    <>
+                      Appeal <strong>{t.appeal.outcome}</strong>: the second reading said <strong>{t.appeal.verdict}</strong>.{" "}
+                      {t.appeal.outcome === "upheld" ? "The bond went back to the appellant." : "The bond went to the other side."}
+                    </>
+                  )}
+                </p>
+              </Card>,
+            ]
+          : [card],
+      )}
       {lapsed && (
         <Card
           who="contract"
@@ -192,11 +222,13 @@ export function Thread({ t, me, freshFrom = Infinity, className }: { t: ThreadDa
 /** Where the money went, in one sentence, for a thread in any state. */
 export function moneyLine(t: { status: RequestStatus; feeAtto: string; refundedAtto: string }, membershipStatus?: string): string {
   const fee = gen(t.feeAtto);
-  if (t.status === "stalled") return `Stalled: ${gen(t.refundedAtto)} went back to the member in the same transaction as the verdict. The membership ended.`;
+  if (t.status === "judged") return `Judged: the ${fee} stays held until the appeal window closes or an appeal is read; then it moves as the verdict that stands says.`;
+  if (t.status === "appealed") return `Appealed: the ${fee} and the bond stay held until the appeal is read; that reading is final.`;
+  if (t.status === "stalled") return `Stalled: ${gen(t.refundedAtto)} went back to the member when the verdict settled. The membership ended.`;
   if (t.status === "lapsed") return `Lapsed: ${gen(t.refundedAtto)} went back to the member by rule. The membership ended.`;
   if (t.status === "honoured")
     return membershipStatus === "served"
-      ? `Honoured: the period ran out and its ${fee} was collected for the provider. The membership is over.`
-      : `Honoured: nothing moved. The ${fee} stays held for the provider until the period ends, then anyone may collect it.`;
-  return `Open: the ${fee} stays held while the provider may reply. A stall sends it back at once; silence past the deadline sends it back by rule.`;
+      ? `Honoured: ${gen(t.refundedAtto)}, the unused part, went back to the member, and the used part was collected for the provider once the period ran out. The membership is over.`
+      : `Honoured: ${gen(t.refundedAtto)}, the unused part, went back to the member; the used part stays held for the provider until the period ends, then anyone may collect it.`;
+  return `Open: the ${fee} stays held while the provider may reply. A stall sends it back; silence past the deadline sends it back by rule.`;
 }

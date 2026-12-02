@@ -3,7 +3,7 @@
 // DEMO_CONTRACT is the deployed copy the site reads when NEXT_PUBLIC_CONTRACT is unset. It is filled
 // in once the contract is deployed; while both are empty every page says the contract is not
 // deployed yet, and the whole site still works with NEXT_PUBLIC_MOCK=1.
-export const DEMO_CONTRACT: string = "0xc8B97A242cb10c016566572bF8b5BE9b74e81764";
+export const DEMO_CONTRACT: string = "0x620654D2b8a7bF2AF61b6d20c5FB70667992624e";
 
 export const SITE_NAME = "Exit Clause";
 export const SITE_TAGLINE = "Cancel anytime, enforced.";

@@ -49,11 +49,14 @@ const pyString = (name) => {
 test("every write builder names a write method of the contract, with its arguments and its value", () => {
   const all = methods();
   const built = [
-    calls.openPlan("Ironside Gym", 10n ** 17n, 300, 300),
+    calls.openPlan("Ironside Gym", 10n ** 17n, 300, 300, 300, 10n ** 16n),
     calls.closePlan("P1"),
     calls.reply("R1", "x".repeat(20)),
     calls.join("P1", 10n ** 17n),
     calls.cancel("M1", "x".repeat(20)),
+    calls.appeal("R1", "x".repeat(20), 10n ** 16n),
+    calls.decideAppeal("R1"),
+    calls.finalize("R1"),
     calls.lapse("R1"),
     calls.collect("M1"),
   ];
@@ -64,10 +67,12 @@ test("every write builder names a write method of the contract, with its argumen
     assert.equal(c.args.length, m.params, `${c.fn} takes ${m.params} arguments`);
     assert.equal(c.value !== undefined, m.payable, `${c.fn} sends value only when payable`);
   }
-  const open = calls.openPlan("Name", 5n * 10n ** 17n, 900.7, 600);
+  const open = calls.openPlan("Name", 5n * 10n ** 17n, 900.7, 600, 300.2, 5n * 10n ** 16n);
   assert.equal(open.args[1], "500000000000000000", "the fee travels as a string of digits");
   assert.equal(open.args[2], 900, "the period travels as an integer");
   assert.equal(typeof open.args[3], "number");
+  assert.equal(open.args[4], 300, "the appeal window travels as an integer");
+  assert.equal(open.args[5], "50000000000000000", "the bond travels as a string of digits");
 });
 
 test("every view the site reads is a view of the contract, and the site reads every view", () => {
@@ -79,7 +84,7 @@ test("every view the site reads is a view of the contract, and the site reads ev
 });
 
 test("the limits, THE RULE and the two questions are the contract's own", () => {
-  const nums = { MIN_NAME: 3, MAX_NAME: 60, MIN_MESSAGE: 20, MAX_MESSAGE: 400, MIN_REPLY: 20, MAX_REPLY: 600, MAX_REPLIES: 2, MIN_PERIOD: 300, MIN_WINDOW: 300, PAGE: 20, ID_CHARS: 12, ADDRESS_CHARS: 42 };
+  const nums = { MIN_NAME: 3, MAX_NAME: 60, MIN_MESSAGE: 20, MAX_MESSAGE: 400, MIN_REPLY: 20, MAX_REPLY: 600, MIN_REASON: 20, MAX_REASON: 300, MAX_REPLIES: 2, MIN_PERIOD: 300, MIN_WINDOW: 300, MIN_APPEAL: 300, PAGE: 20, ID_CHARS: 12, ADDRESS_CHARS: 42 };
   for (const [name, value] of Object.entries(nums)) {
     assert.equal(Number(constant(name)), value, `${name} in the contract`);
     assert.equal(rules[name], value, `${name} in lib/rules.ts`);
@@ -91,6 +96,10 @@ test("the limits, THE RULE and the two questions are the contract's own", () => 
   assert.equal(constant("MIN_FEE"), "ATTO // 10");
   assert.equal(rules.MIN_FEE, 10n ** 17n);
   assert.equal(constant("MAX_FEE"), "100 * ATTO");
+  assert.equal(constant("MIN_BOND"), "ATTO // 100");
+  assert.equal(rules.MIN_BOND, 10n ** 16n);
+  assert.equal(constant("MAX_APPEAL"), "7 * 86400");
+  assert.equal(rules.MAX_APPEAL, 7 * 86400);
   assert.equal(rules.MAX_FEE, 100n * 10n ** 18n);
   assert.equal(rules.THE_RULE, pyString("THE_RULE"));
   assert.equal(rules.QUESTION_HONOUR, pyString("QUESTION_HONOUR"));

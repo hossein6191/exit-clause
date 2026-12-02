@@ -14,9 +14,16 @@ export const MIN_MESSAGE = 20;
 export const MAX_MESSAGE = 400;
 export const MIN_REPLY = 20;
 export const MAX_REPLY = 600;
+export const MIN_REASON = 20;
+export const MAX_REASON = 300;
 export const MAX_REPLIES = 2;
 export const MIN_FEE = ATTO / 10n;
 export const MAX_FEE = 100n * ATTO;
+/** The appeal bond: 0.01 GEN at least, never more than the fee. */
+export const MIN_BOND = ATTO / 100n;
+/** An appeal window is 0 (the plan takes no appeals) or 300 seconds to 7 days. */
+export const MIN_APPEAL = 300;
+export const MAX_APPEAL = 7 * 86400;
 export const MIN_PERIOD = 300;
 export const MAX_PERIOD = 90 * 86400;
 export const MIN_WINDOW = 300;
@@ -65,13 +72,24 @@ export const MEMBERSHIP_STATUSES: MembershipStatus[] = ["live", "cancelling", "c
 /** The statuses in which the contract still holds the membership's fee. */
 export const HOLDING: MembershipStatus[] = ["live", "cancelling", "cancelled"];
 
-export type RequestStatus = "open" | "honoured" | "stalled" | "lapsed";
-export const REQUEST_STATUSES: RequestStatus[] = ["open", "honoured", "stalled", "lapsed"];
+/**
+ * open: the reply window runs (the last reply, if any, was unclear). judged: honoured or stalled, the money
+ * waits for the appeal window. appealed: a bond and a reason are in. The other three are settled.
+ */
+export type RequestStatus = "open" | "judged" | "appealed" | "honoured" | "stalled" | "lapsed";
+export const REQUEST_STATUSES: RequestStatus[] = ["open", "judged", "appealed", "honoured", "stalled", "lapsed"];
+/** The statuses in which a request is settled and its money has moved. */
+export const SETTLED: RequestStatus[] = ["honoured", "stalled", "lapsed"];
 
 /** The contract's membership phase: running, cancelled (honoured, period still running), due (collectable). */
 export type MembershipPhase = "running" | "cancelled" | "due" | "unknown" | "cancelling" | "refunded" | "served";
-/** The contract's request phase: reply (window open), lapse (window closed, still open), closed. */
-export type RequestPhase = "reply" | "lapse" | "closed" | "unknown";
+/**
+ * The contract's request phase: reply (window open), appeal (a verdict may be appealed), decide (an appeal
+ * waits to be read), finalize (the appeal window closed with no appeal), wait (the provider used both replies,
+ * the window still runs), lapse (window closed, nothing settled), closed.
+ */
+export type RequestPhase = "reply" | "appeal" | "decide" | "finalize" | "wait" | "lapse" | "closed" | "unknown";
+export const REQUEST_PHASES: RequestPhase[] = ["reply", "appeal", "decide", "finalize", "wait", "lapse", "closed", "unknown"];
 
 /** The contract's _membership_row phase, on any clock. */
 export function membershipPhase(status: MembershipStatus, end: number, now: number): MembershipPhase {
@@ -83,12 +101,65 @@ export function membershipPhase(status: MembershipStatus, end: number, now: numb
   return status;
 }
 
-/** The contract's _request_row phase, on any clock. */
-export function requestPhase(status: RequestStatus, deadline: number, now: number): RequestPhase {
-  if (status !== "open") return "closed";
-  if (now < 0) return "unknown";
-  return now < deadline ? "reply" : "lapse";
+/** What the request phase is read from: the row's status, clock marks and replies. */
+export type PhaseInput = { status: RequestStatus; deadline: number; appealUntil: number; appealWindow: number; verdict: Verdict | ""; replies: number };
+
+/** The contract's _request_row appeal_open: a judged or unclear verdict whose appeal window still runs. */
+export function appealOpen(r: PhaseInput, now: number): boolean {
+  return r.appealWindow > 0 && r.verdict !== "" && (r.status === "open" || r.status === "judged") && now >= 0 && now < r.appealUntil;
 }
+
+/** The contract's _request_row phase, on any clock. */
+export function requestPhase(r: PhaseInput, now: number): RequestPhase {
+  if (SETTLED.includes(r.status)) return "closed";
+  if (now < 0) return "unknown";
+  if (r.status === "appealed") return "decide";
+  if (r.status === "judged") return now < r.appealUntil ? "appeal" : "finalize";
+  if (now < r.deadline && r.replies < MAX_REPLIES) return "reply";
+  if (appealOpen(r, now)) return "appeal";
+  if (now < r.deadline) return "wait";
+  return "lapse";
+}
+
+// ---- the appeal and the pro-rata part --------------------------------------------------------------
+
+export type Side = "member" | "provider";
+export type AppealOutcome = "upheld" | "dismissed" | "pending" | "";
+
+/** The contract's _prorata: the member's part of an honoured cancellation, rounded down to the atto. */
+export function prorata(fee: bigint, start: number, end: number, sentAt: number): bigint {
+  const period = end - start;
+  if (period <= 0 || fee <= 0n) return 0n;
+  const unused = Math.min(Math.max(end - sentAt, 0), period);
+  return (fee * BigInt(unused)) / BigInt(period);
+}
+
+/** Who a verdict went against: honoured against the member, stalled and unclear against the provider. */
+export const losingSide = (verdict: Verdict | ""): Side => (verdict === "honoured" ? "member" : "provider");
+
+/** The verdict an appellant asks for: the member, stalled; the provider, honoured. */
+export const wanted = (side: Side): Verdict => (side === "member" ? "stalled" : "honoured");
+
+/** The contract's _appeal_result: the second reading is final; an unclear one leaves the first. */
+export function appealResult(side: Side, first: Verdict, second: Verdict): { outcome: "upheld" | "dismissed"; final: Verdict } {
+  const final = second === "honoured" || second === "stalled" ? second : first;
+  return { outcome: second === wanted(side) ? "upheld" : "dismissed", final };
+}
+
+/** open_plan's check of the appeal window, in seconds. */
+export function appealWindowProblem(seconds: number): string {
+  if (seconds !== 0 && !(seconds >= MIN_APPEAL && seconds <= MAX_APPEAL)) return `the appeal window is 0 (no appeals) or ${MIN_APPEAL} to ${MAX_APPEAL} seconds`;
+  return "";
+}
+
+/** open_plan's check of the bond, in atto, against the fee. */
+export function bondProblem(bond: bigint, fee: bigint): string {
+  if (bond < MIN_BOND || bond > fee) return `the appeal bond is a whole number of atto from ${MIN_BOND} (0.01 GEN) to the fee`;
+  return "";
+}
+
+/** appeal's check of the reason, after the strip. */
+export const reasonProblem = (reason: string): string => textProblem(pyStrip(reason), MIN_REASON, MAX_REASON, "the reason");
 
 /** The contract's _over: a membership is over once its fee went back, or its period ended with nothing open. */
 export function isOver(status: MembershipStatus, end: number, now: number): boolean {
@@ -226,8 +297,8 @@ export type Tone = "honoured" | "stalled" | "unclear";
 
 /** The words of each stamp and its ink. */
 export const STAMPS: Record<StampKind, { text: string; tone: Tone; meaning: string }> = {
-  honoured: { text: "HONOURED", tone: "honoured", meaning: "The reply confirms the cancellation. The fee stays held for the provider until the period ends." },
-  stalled: { text: "STALLED · MONTH REFUNDED", tone: "stalled", meaning: "The reply puts the member off. This period's fee went back to the member in the same transaction." },
+  honoured: { text: "HONOURED", tone: "honoured", meaning: "The reply confirms the cancellation. The unused part of the fee goes back to the member, pro-rata from the moment the cancellation was sent; the used part stays held for the provider until the period ends." },
+  stalled: { text: "STALLED · MONTH REFUNDED", tone: "stalled", meaning: "The reply puts the member off. This period's whole fee goes back to the member." },
   unclear: { text: "UNCLEAR · MAY REPLY AGAIN", tone: "unclear", meaning: "Nothing moved. The provider may reply once more before the deadline." },
   "unclear-last": { text: "UNCLEAR · LAPSES AT DEADLINE", tone: "unclear", meaning: "Nothing moved, and that was the last reply. Once the window closes, anyone may lapse it and the fee goes back." },
   lapsed: { text: "LAPSED · MONTH REFUNDED", tone: "stalled", meaning: "No honoured or stalled reply before the deadline. The fee went back to the member by rule, with no model asked." },
@@ -250,7 +321,7 @@ export function stepsDone(t: { requestStatus: RequestStatus | ""; replies: numbe
     true,
     t.requestStatus !== "",
     t.replies > 0 || t.requestStatus === "lapsed",
-    t.requestStatus !== "" && t.requestStatus !== "open",
+    t.requestStatus !== "" && t.requestStatus !== "open" && t.requestStatus !== "appealed",
     t.membershipStatus === "refunded" || t.membershipStatus === "served",
   ];
   let n = 0;

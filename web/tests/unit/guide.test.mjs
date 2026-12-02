@@ -2,8 +2,8 @@
 // in-between state says what is happening and who it waits for, how long or until when, what is
 // needed from the viewer, whether they can close the page, and where the money is; each closed state
 // says nothing is left to do and where the money ended up. Then one walk through the in-memory
-// contract (join, cancel, the demo provider's honoured reply, the period, collect), with the guide
-// asked at every step.
+// contract (join, cancel, the demo provider's honoured reply, the appeal window, finalize, the period,
+// collect), with the guide asked at every step.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -276,10 +276,18 @@ const asThread = (r, m, role) => ({
   heldAtto: m.held,
   refundedAtto: m.refunded,
   collectedAtto: m.collected,
+  verdict: r.verdict,
+  appealUntil: r.appeal_until,
+  appealWindow: r.appeal_window,
+  bondAtto: r.bond,
+  canAppeal: r.can_appeal,
+  appellant: r.appeal.appellant,
+  prorataMemberAtto: r.prorata_member,
+  prorataProviderAtto: r.prorata_provider,
   demo: true,
 });
 
-test("the main flow, step by step: join, cancel, honoured, the period, collect", async () => {
+test("the main flow, step by step: join, cancel, honoured, the appeal window, finalize, the period, collect", async () => {
   const gym = DEMO_PLANS.find((p) => p.key === "gym") ?? DEMO_PLANS[0];
   const page = await view("plans", [0, 20]);
   const plan = page.rows.find((r) => r.name === gym.name && r.provider === mock.DEMO_PROVIDER);
@@ -292,6 +300,7 @@ test("the main flow, step by step: join, cancel, honoured, the period, collect",
   assert.equal(g.id, "live");
   assert.equal(g.need.startsWith(NOTHING_NEEDED), true);
 
+  mock.advanceClock(60);
   const c = await finalOf(await mock.write(calls.cancel(mId, MESSAGE_CHIPS[0].value)));
   const rId = c.result.request;
   let r = await view("request", [rId]);
@@ -305,7 +314,22 @@ test("the main flow, step by step: join, cancel, honoured, the period, collect",
   await finalOf(answer.hash);
   r = await view("request", [rId]);
   m = await view("membership", [mId]);
+  assert.equal(r.status, "judged", "an honoured verdict waits for the appeal window");
+  g = threadGuide(asThread(r, m, "member"));
+  assert.equal(g.id, "appeal-yours", "the member, whom honoured went against, may appeal");
+  assert.match(g.money, new RegExp(`${gen(r.prorata_member).replace(".", "\\.")} goes back to you`));
+  assert.equal(threadGuide(asThread(r, m, "provider")).id, "appeal-window");
+  assert.equal(threadGuide(asThread(r, m, "visitor")).need, "Nothing; only the side the verdict went against may appeal.");
+  mock.advanceClock(r.appeal_until - mock.mockNow());
+  g = threadGuide(asThread(r, m, "visitor"));
+  assert.equal(g.id, "finalize-ready");
+  assert.match(g.need, /Anyone may press Finalize/);
+  await finalOf(await mock.write(calls.finalize(rId)));
+  r = await view("request", [rId]);
+  m = await view("membership", [mId]);
   assert.equal(r.status, "honoured");
+  assert.equal(r.refunded, r.prorata_member, "the unused part went back");
+  assert.equal(m.held, r.prorata_provider, "the used part stays held");
   g = threadGuide(asThread(r, m, "member"));
   assert.equal(g.id, "collect-clock");
   assert.equal(g.need, NOTHING_NEEDED);

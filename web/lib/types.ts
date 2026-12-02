@@ -2,7 +2,7 @@
 // into these, and lib/chain-mock.ts answers in the contract's own JSON so the same mappers run in
 // both modes. Every instant is seconds on the message clock; 0 until it happens.
 
-import type { MembershipPhase, MembershipStatus, PlanStatus, RequestPhase, RequestStatus, Verdict } from "./rules.ts";
+import type { AppealOutcome, MembershipPhase, MembershipStatus, PlanStatus, RequestPhase, RequestStatus, Side, Verdict } from "./rules.ts";
 
 /** plans(offset, limit): one row per plan. */
 export type PlanRow = {
@@ -16,6 +16,10 @@ export type PlanRow = {
   period: number;
   /** seconds the provider has to reply to a cancellation */
   replyWindow: number;
+  /** seconds a verdict may be appealed for, counted from the verdict; 0 when the plan takes no appeals */
+  appealWindow: number;
+  /** the appeal bond, the same for both sides */
+  bondAtto: string;
   openedAt: number;
   closedAt: number;
   /** memberships ever opened */
@@ -54,7 +58,24 @@ export type Membership = {
   now: number;
 };
 
-export type Reply = { text: string; verdict: Verdict; at: number };
+/** One reply and its verdict; `appealed` is the outcome of the appeal on it, "" when there was none. */
+export type Reply = { text: string; verdict: Verdict; at: number; appealed: AppealOutcome };
+
+/** The one appeal a request may carry, as the contract records it. */
+export type Appeal = {
+  /** "member" or "provider"; "" while there is none */
+  appellant: Side | "";
+  /** the reply appealed, from 1; 0 while there is none */
+  reply: number;
+  reason: string;
+  /** the bond while the appeal waits to be read; 0 once it moved */
+  bondAtto: string;
+  /** the second reading: honoured, stalled or unclear; "" until it is read */
+  verdict: Verdict | "";
+  outcome: AppealOutcome;
+  at: number;
+  decidedAt: number;
+};
 
 /** request(id): one cancellation and every reply to it. */
 export type Request = {
@@ -70,10 +91,28 @@ export type Request = {
   phase: RequestPhase;
   sentAt: number;
   deadline: number;
-  /** the membership's period end */
+  /** the membership's period start and end */
+  start: number;
   end: number;
   replies: Reply[];
   repliesLeft: number;
+  /** the verdict that stands now; "" before the first reply */
+  verdict: Verdict | "";
+  judgedAt: number;
+  /** the moment the appeal window of the standing verdict closes; 0 when there is none */
+  appealUntil: number;
+  /** the plan's appeal window, in seconds; 0 when the plan takes no appeals */
+  appealWindow: number;
+  bondAtto: string;
+  /** the side that may appeal right now, by the contract's clock at the read; "" when nobody may */
+  canAppeal: Side | "";
+  appeal: Appeal;
+  /** appeals sent on this request */
+  appeals: number;
+  /** what an honoured verdict gives back to the member, and what stays for the provider; they sum to the fee */
+  prorataMemberAtto: string;
+  prorataProviderAtto: string;
+  membershipStatus: MembershipStatus;
   feeAtto: string;
   /** the membership's fee while the contract holds it */
   heldAtto: string;
@@ -103,7 +142,16 @@ export type Stats = {
   collections: number;
   collectedAtto: string;
   heldAtto: string;
-  refusedJoins: number;
+  appeals: number;
+  upheld: number;
+  dismissed: number;
+  bondsHeldAtto: string;
+  bondsBackAtto: string;
+  bondsPaidAtto: string;
+  /** what the contract must hold now: the fees it holds plus the bonds of appeals not yet read */
+  balanceAtto: string;
+  /** refused joins and refused appeals, whose value went back in the same transaction */
+  refusedPayments: number;
   returnedAtto: string;
 };
 
@@ -131,7 +179,7 @@ export type TxStatus = {
 export type ReadResult<T> = { data: T; source: "chain" | "mock" };
 
 /** The contract's write methods, by name. */
-export type WriteFn = "open_plan" | "close_plan" | "reply" | "join" | "cancel" | "lapse" | "collect";
+export type WriteFn = "open_plan" | "close_plan" | "reply" | "join" | "cancel" | "appeal" | "decide_appeal" | "finalize" | "lapse" | "collect";
 
 export type Arg = string | number;
 

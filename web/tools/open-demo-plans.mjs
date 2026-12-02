@@ -7,14 +7,16 @@
 //   DRY=1 ONLY=... REGISTER=0x... node tools/open-demo-plans.mjs    # print the calls, send nothing
 //
 // The key is a throwaway Studio test key, the same one the site's server holds in DEMO_PROVIDER_KEY;
-// it is read from the environment only and never printed. Studio is gasless, so the key needs no GEN.
-// A plan this provider already runs open under the same name is skipped. Each open_plan is followed
-// to FINALIZED before the next one goes out. Needs Node 22.18 or later (it reads lib/*.ts directly).
+// it is read from the environment only and never printed. Studio v0.123 charges a fee on every write, so each
+// open_plan carries the fees quoted for it (lib/fees.ts) and the key needs GEN: FUND=1 asks Studio's faucet
+// (sim_fundAccount) for 10 GEN first. A plan this provider already runs open under the same name is skipped.
+// Each open_plan is followed until it is FINALIZED and carries its execution result before the next one goes out. Needs Node 22.18 or later (it reads lib/*.ts directly).
 
 import { createAccount, createClient } from "genlayer-js";
 import { studionet } from "genlayer-js/chains";
 
 import { cleanKey, keyProblem } from "../lib/demo-key.ts";
+import { EXECUTION_DONE, quoteFees } from "../lib/fees.ts";
 import { DEMO_PLANS, demoPlansByKeys, openArgs } from "../lib/demo-plans.ts";
 
 const RPC = "https://studio.genlayer.com/api";
@@ -24,6 +26,7 @@ const studio = { ...studionet, rpcUrls: { ...studionet.rpcUrls, default: { http:
 const REGISTER = (process.env.REGISTER || "").trim();
 const DRY = process.env.DRY === "1";
 const ONLY = (process.env.ONLY || "").trim();
+const FUND = process.env.FUND === "1";
 
 const fail = (message) => {
   console.error(message);
@@ -61,7 +64,8 @@ async function follow(hash) {
     await sleep(4000);
     const tx = await rpc("eth_getTransactionByHash", [hash]);
     const status = String(tx?.status ?? "");
-    if (status === "FINALIZED" || status === "CANCELED" || status === "UNDETERMINED") {
+    const execution = String(tx?.txExecutionResultName ?? "").toUpperCase();
+    if ((status === "FINALIZED" && EXECUTION_DONE.has(execution)) || status === "CANCELED" || status === "UNDETERMINED") {
       const lr = tx.consensus_data?.leader_receipt;
       const one = Array.isArray(lr) ? lr[0] : lr;
       let text = "";
@@ -78,7 +82,7 @@ async function follow(hash) {
         json = null;
       }
       const votes = Object.values(tx.consensus_data?.votes ?? {});
-      return { status, json, agree: votes.filter((v) => v === "agree").length, of: votes.length, exec: one?.execution_result ?? "", text };
+      return { status, json, agree: votes.filter((v) => v === "agree").length, of: votes.length, exec: execution || one?.execution_result || "", text };
     }
   }
   return { status: "TIMEOUT", json: null, agree: 0, of: 0, exec: "", text: "" };
@@ -108,7 +112,7 @@ console.log(`${DRY ? "DRY RUN: " : ""}${PLANS.length} demo plan${PLANS.length ==
 if (DRY) {
   for (const p of PLANS) {
     const a = openArgs(p);
-    console.log(`open_plan(${JSON.stringify(a[0])}, "${a[1]}", ${a[2]}, ${a[3]})   # ${p.key}: ${p.habit}, expect ${p.expect}`);
+    console.log(`open_plan(${JSON.stringify(a[0])}, "${a[1]}", ${a[2]}, ${a[3]}, ${a[4]}, "${a[5]}")   # ${p.key}: ${p.habit}, expect ${p.expect}`);
   }
   process.exit(0);
 }
@@ -117,6 +121,10 @@ const account = createAccount(cleanKey(process.env.DEMO_PROVIDER_KEY));
 const provider = account.address.toLowerCase();
 console.log(`demo provider ${account.address}`);
 const client = createClient({ chain: studio, account });
+if (FUND) {
+  await rpc("sim_fundAccount", { account_address: account.address, amount: 10 * 1e18 });
+  console.log("asked the faucet for 10 GEN");
+}
 const already = await openNames(client, provider);
 
 const made = [];
@@ -128,7 +136,8 @@ for (const p of PLANS) {
   let hash = "";
   for (let tries = 1; !hash; tries++) {
     try {
-      hash = await client.writeContract({ address: REGISTER, functionName: "open_plan", args: openArgs(p), value: 0n });
+      const fees = await quoteFees(client);
+      hash = await client.writeContract({ address: REGISTER, functionName: "open_plan", args: openArgs(p), value: 0n, fees });
     } catch (e) {
       if (tries >= 3) {
         console.log(`FAIL  ${p.name}: not sent (${String(e?.shortMessage || e?.message || e).slice(0, 80)})`);

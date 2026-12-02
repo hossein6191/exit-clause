@@ -27,7 +27,7 @@ export default function HowPage() {
       <h1 className="mt-1 text-2xl">How it decides</h1>
       <p className="mt-1 text-[14.5px] text-ink-2">
         One question decides every cancellation, and it is a question about words: does this reply actually cancel, or does it put the member off? The network answers it in the
-        same transaction as the reply, and the fee follows the answer.
+        same transaction as the reply, the side the answer went against may appeal it once with a bond, and the fee follows the answer that stands.
       </p>
 
       <Section title="The rule" hint="A constant in the contract, the same for every provider. No provider writes or changes it." className="mt-6">
@@ -107,12 +107,15 @@ export default function HowPage() {
             <tbody>
               {[
                 ["join", "The member pays exactly the fee; the contract holds it for the period."],
-                ["reply, honoured", "Nothing now. The fee stays held for the provider until the period ends."],
-                ["reply, stalled", "This period's held fee goes back to the member, in the same transaction. The membership ends."],
-                ["reply, unclear", "Nothing. The provider may reply once more before the deadline."],
-                ["lapse", "After the deadline with the request still open: the held fee goes back to the member, by rule, no model asked. Anyone may send it."],
-                ["collect", "After the period's end with no request open: the held fee goes to the provider. Anyone may send it."],
-                ["a refused join", "Everything sent goes back to the sender, in the same transaction."],
+                ["reply, honoured", "Once it settles: the unused part goes back to the member, pro-rata from the moment the cancellation was sent, by the chain clock, rounded down to the atto. The used part stays held for the provider until the period ends."],
+                ["reply, stalled", "Once it settles: this period's whole fee goes back to the member. The membership ends."],
+                ["reply, unclear", "Nothing. The provider may reply once more before the deadline, or appeal the unclear stamp."],
+                ["settles", "On a plan with an appeal window: when the window closes with no appeal (finalize, anyone may send it) or when the appeal is read. With no window: in the reply's own transaction."],
+                ["appeal", "The side the stamp went against (the member against honoured, the provider against stalled or unclear) sends exactly the plan's bond and a short reason, once per judged reply. No model is asked yet; a refused appeal returns the bond in the same transaction."],
+                ["read the appeal", "Anyone may send it. The same two questions about the same message and reply, with the reason added, in both orders. Upheld (the appellant gets the stamp it asked for): the bond goes back and the money moves as the new stamp says. Dismissed: the bond goes to the other side. Final; no second appeal."],
+                ["lapse", "After the deadline with the request still open and no appeal pending: the held fee goes back to the member, by rule, no model asked. Anyone may send it."],
+                ["collect", "After the period's end with nothing open: what is held of the fee goes to the provider. Anyone may send it."],
+                ["a refused join or appeal", "Everything sent goes back to the sender, in the same transaction."],
               ].map(([when, what]) => (
                 <tr key={when}>
                   <td className={`${td} mono whitespace-nowrap`}>{when}</td>
@@ -130,10 +133,12 @@ export default function HowPage() {
           <li>The contract enforces the reply, not billing elsewhere. An honoured cancellation is a public record; it cannot stop a card being charged somewhere else.</li>
           <li>A stall or a lapse returns the current period&apos;s fee, never more.</li>
           <li>The rule is one rule, written in the contract, not the consumer law of any country. This is not legal advice.</li>
-          <li>Someone has to send lapse and collect. Anyone may, and the money goes to the party on the row whoever sends it.</li>
+          <li>Someone has to send finalize, read the appeal, lapse and collect. Anyone may, and the money goes to the party on the row whoever sends it.</li>
+          <li>An appeal is read by the same models against the same rule. The reason adds no facts; it can only point at what the message and the reply say.</li>
           <li>
             Texts are printable ASCII on one line: names {MIN_NAME} to {MAX_NAME} characters, messages {MIN_MESSAGE} to {MAX_MESSAGE}, replies {MIN_REPLY} to {MAX_REPLY}. Fees are
-            0.1 to 100 GEN; a period is 5 minutes to 90 days; a reply window 5 minutes to 14 days.
+            0.1 to 100 GEN; a period is 5 minutes to 90 days; a reply window 5 minutes to 14 days; an appeal window 0 (no appeals) or 5 minutes to 7 days; a bond 0.01 GEN up
+            to the fee; an appeal&apos;s reason 20 to 300 characters. Every write also pays Studio&apos;s network fee, a deposit of about 0.1 GEN whose unused part comes back.
           </li>
         </ul>
       </Section>

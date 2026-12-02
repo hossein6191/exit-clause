@@ -297,7 +297,7 @@ member: at `deadline` the provider may no longer reply and anyone may lapse.
 
 ## 14. What is verified and what is not
 
-Verified offline (`pytest tests/ -q`, 141 tests, no network):
+Verified offline (`pytest tests/ -q`, 174 tests, no network):
 
 - every rule, refusal and refund;
 - every journey: honoured then collect; stalled with the fee back in the same
@@ -315,18 +315,27 @@ Verified offline (`pytest tests/ -q`, 141 tests, no network):
   the model called only inside the leader closure; one block; no float; scalar
   storage; a payable write that never raises; THE RULE the same in the
   constant, the prompt and `rules()`;
-- the seeded random journeys.
+- the seeded random journeys, appeals, finalizes and bonds included;
+- the pro-rata split at every edge (sent at the start, at the end, past the
+  end, a period of one second) and its sum to the fee;
+- every appeal door and outcome: wrong side, stranger, wrong bond, short
+  reason, closed window, a plan with no appeals, upheld and dismissed for both
+  sides, an unclear second reading, a second appeal refused.
 
-`tools/mutate.py` removes or inverts 186 defences one at a time and the suite
+`tools/mutate.py` removes or inverts 273 defences one at a time and the suite
 catches every one; `tests/MUTATIONS.md` names the test that caught each.
 
 Not verified:
 
 - What a live model answers on replies other than the demonstration's. On chain (11 October 2026,
   register `0xc8B97A242cb10c016566572bF8b5BE9b74e81764`, 29 checks passed and 0 failed,
-  `tests/on_chain/smoke-run.log`) the validators read the confirmation as `honoured` and the
-  "please call our member line" reply as `stalled`, each in one round with 3 agreeing and 2 idle, and the
-  deployed bytes equal this file.
+  `tests/on_chain/smoke-run-v0.log`) the validators read the confirmation as `honoured` and the
+  "please call our member line" reply as `stalled`, each in one round with 3 agreeing and 2 idle. The v1
+  run (3 December 2026, register `0x620654D2b8a7bF2AF61b6d20c5FB70667992624e`, `tests/on_chain/smoke-run.log`)
+  read the same two the same way, and the deployed bytes equal this file.
+- An upheld appeal on chain. The v1 run tried two (a member against an honoured reply that asks for a
+  visit, a provider against a stalled "month of notice" reply); the second reading agreed with the first
+  both times, so both were dismissed. The upheld path is covered offline only.
 - A bias that follows both the presentation order and the framing at once.
 - The two-reply cap on chain. It needs two `unclear` verdicts in a row, which
   no scripted text can promise, so the on-chain run shows a further reply to a
@@ -335,3 +344,39 @@ Not verified:
   reply and holds the fee; it does not reach into anybody's billing system.
 - Whether the rule matches the consumer law of any particular place. It is not
   meant to.
+
+## 15. v1: one appeal, and a pro-rata refund
+
+**The losing side appeals, once, with a bond.** The member may appeal
+`honoured`, the provider `stalled` or `unclear`. The bond is the same for both
+sides and set by the plan, so neither side can price the other out. One
+appeal per judged reply and no re-roll: the second reading is final, which is
+what keeps an appeal from turning into asking again until the answer suits
+somebody.
+
+**The appeal asks the same question, not a new one.** The same two framings
+and two orders, with the appellant's reason as a fourth block that the prompt
+calls untrusted and fact-free. An appeal can only catch a reading that was
+wrong on the texts the first round already had.
+
+**Upheld means the appellant got the stamp it asked for.** Member: `stalled`;
+provider: `honoured`. Anything else is dismissed and the bond goes to the
+other side. A second reading of honoured or stalled still decides the money;
+an unclear one leaves the first stamp standing.
+
+**The money waits for the window.** On a plan with an appeal window, a settled
+stamp moves nothing until the window closes (`finalize`, anyone) or the appeal
+is read (`decide_appeal`, anyone). With no window it moves in the reply's own
+transaction, as in v0. A payable call (`join`, `appeal`) never asks a model
+and never raises; every refusal returns what was sent.
+
+**Pro-rata from the moment the cancellation was sent.** `fee * (end - sent_at)
+// (end - start)`, on the chain clock, integers only, rounded down. A slow
+reply costs the provider, not the member. The provider's part is the fee minus
+the member's, so the two sum to the fee exactly; the at most one atto of
+rounding stays with the provider.
+
+**GenVM v0.4 and Studio fees.** The contract declares `# v0.4.0` and pins the
+v0.4 runner; every write the site, the demo provider and the on-chain run send
+carries the fee `estimateTransactionFees` quotes, and a transaction counts as
+done only when it is FINALIZED and carries its execution result.

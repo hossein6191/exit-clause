@@ -6,9 +6,11 @@
 // provider or anyone else, what the thread is waiting for now (the demo provider writing, the
 // validators reading, the provider, the clock), how long that takes or the exact time, what is needed
 // from the viewer, whether they can close the page, and where the fee is (lib/guide.ts); when the
-// wait is over it holds the next button (lapse, collect), and a closed thread says where the money
-// ended up. On a demo plan the demo provider is asked to reply as soon as the member's cancellation
-// has landed.
+// wait is over it holds the next button (finalize, read the appeal, lapse, collect), and a closed thread
+// says where the money ended up. The side a verdict went against gets the appeal form while the plan's
+// appeal window runs; the pro-rata split an honoured verdict would make is shown from the moment the
+// cancellation lands. On a demo plan the demo provider is asked to reply as soon as the member's
+// cancellation has landed.
 
 import * as React from "react";
 import Link from "next/link";
@@ -36,11 +38,26 @@ import { useNow, useWallNow } from "@/components/use-now";
 import { useRead } from "@/components/use-read";
 import { useTx } from "@/components/use-tx";
 import { WaitPanel, waitOf, type Wait } from "@/components/wait-panel";
-import { calls, isJudged, isMock, readMembership, readRequest, replyOutcome, requestDemoReply, requestPhaseNow, succeeded, txUrl } from "@/lib/chain";
+import { appealOutcome, calls, decideOutcome, isJudged, isMock, readMembership, readRequest, replyOutcome, requestDemoReply, requestPhaseNow, succeeded, txUrl } from "@/lib/chain";
 import { demoPlanByName, isDemoPlan } from "@/lib/demo-plans";
 import { gen, windowLabel } from "@/lib/format";
 import { signGuide, threadGuide, updatingGuide, type Role, type ThreadInput } from "@/lib/guide";
-import { MAX_REPLY, STAMPS, parseRequestId, plain, replyProblem, stampOfReply, stepsDone, type MembershipStatus } from "@/lib/rules";
+import {
+  MAX_REASON,
+  MAX_REPLY,
+  MIN_REASON,
+  STAMPS,
+  appealOpen,
+  losingSide,
+  parseRequestId,
+  plain,
+  reasonProblem,
+  replyProblem,
+  stampOfReply,
+  stepsDone,
+  wanted,
+  type MembershipStatus,
+} from "@/lib/rules";
 import { REPLY_CHIPS } from "@/lib/suggestions";
 import { DEMO_REPLY_LABEL, demoAsked, demoAskedAt, demoSkipped, parseRemembered, rememberTx, rememberedRaw, setDemoAsked } from "@/lib/tx-memory";
 import type { Call, Request, TxStatus } from "@/lib/types";
@@ -88,7 +105,7 @@ function RequestView({ id }: { id: string }) {
   const req = read.data;
   const memRead = useRead(() => readMembership(req?.membership ?? "", { fresh: fresh.current }), ["req-mem", req?.membership ?? ""], { enabled: !!req?.membership });
   const mem = memRead.data;
-  const live = !!req && (req.status === "open" || (mem ? mem.status === "cancelled" : false));
+  const live = !!req && (req.status === "open" || req.status === "judged" || req.status === "appealed" || (mem ? mem.status === "cancelled" : false));
   const refreshRef = React.useRef<() => Promise<void>>(async () => {});
   React.useEffect(() => {
     refreshRef.current = async () => {
@@ -163,12 +180,15 @@ function RequestBody({
   const demoPlan = !!demo?.provider && isDemoPlan({ name: req.planName, provider: req.provider }, demo.provider);
   // With the demo provider offline its address may be unknown: a plan bearing a demo plan's name still says why nobody replies.
   const showDemo = demoPlan || (!!demo && !demo.online && !!story);
-  const memberStatus = memStatus ?? (req.status === "open" ? "cancelling" : req.status === "honoured" ? "cancelled" : "refunded");
+  const memberStatus = memStatus ?? req.membershipStatus;
   const done = stepsDone({ requestStatus: req.status, replies: req.replies.length, membershipStatus: memberStatus });
 
   const [text, setText] = React.useState("");
   const plainText = plain(text);
   const textProblem = text ? replyProblem(plainText) : "";
+  const [reason, setReason] = React.useState("");
+  const plainReason = plain(reason);
+  const reasonIssue = reason ? reasonProblem(plainReason) : "";
 
   const tx = useTx((s: TxStatus, hash: string, call: Call) => {
     rememberTx(req.id, hash, labelOf(call, req));
@@ -180,10 +200,12 @@ function RequestBody({
   const [txSince, setTxSince] = React.useState(0);
   // How many replies the thread had when a provider's own reply went out: the next one is that reply.
   const [replyBase, setReplyBase] = React.useState(0);
+  const [appealsBase, setAppealsBase] = React.useState(0);
   const act = (call: Call) => {
     setPending(call);
     setTxSince(Math.floor(Date.now() / 1000));
     if (call.fn === "reply") setReplyBase(req.replies.length);
+    if (call.fn === "appeal") setAppealsBase(req.appeals);
     void tx.start(call);
   };
 
@@ -226,6 +248,8 @@ function RequestBody({
 
   const lastStamp = req.status === "lapsed" ? "lapsed" : req.replies.length ? stampOfReply(req.replies[req.replies.length - 1].verdict, req.replies.length - 1) : null;
   const outcome = tx.final && tx.call?.fn === "reply" ? replyOutcome(tx.final) : null;
+  const decided = tx.final && tx.call?.fn === "decide_appeal" ? decideOutcome(tx.final) : null;
+  const appealSent = tx.final && tx.call?.fn === "appeal" ? appealOutcome(tx.final) : null;
 
   // ---- what the thread is waiting for right now, in one panel at the top; the words are lib/guide.ts ----
   const role: Role = isMember ? "member" : isProvider ? "provider" : "visitor";
@@ -253,6 +277,20 @@ function RequestBody({
       </ToolButton>
     </WalletGate>
   );
+  const finalizeButton = (
+    <WalletGate what="to finalize it">
+      <ToolButton variant="ink" icon={<IconHourglass />} disabled={tx.sending} onClick={() => act(calls.finalize(req.id))}>
+        Finalize {req.id}: settle the {req.verdict || "standing"} verdict
+      </ToolButton>
+    </WalletGate>
+  );
+  const decideButton = (
+    <WalletGate what="to have the appeal read">
+      <ToolButton variant="ink" icon={<IconRefresh />} disabled={tx.sending} onClick={() => act(calls.decideAppeal(req.id))}>
+        Read the appeal on {req.id}
+      </ToolButton>
+    </WalletGate>
+  );
   const demoWaiting = demoPlan && !!demo?.online && req.status === "open" && req.replies.length === 0 && phase === "reply";
   const callNow = tx.error ? null : (tx.call ?? (tx.sending ? pending : null));
   // The thread already shows what the call did (the network applies it before it is final): from then
@@ -264,7 +302,13 @@ function RequestBody({
         ? req.status !== "open"
         : c.fn === "collect"
           ? memberStatus !== "cancelled"
-          : true;
+          : c.fn === "appeal"
+            ? req.status === "appealed" || req.appeals > appealsBase
+            : c.fn === "decide_appeal"
+              ? req.status !== "appealed"
+              : c.fn === "finalize"
+                ? req.status !== "judged"
+                : true;
 
   const base: ThreadInput = {
     role,
@@ -282,6 +326,15 @@ function RequestBody({
     refundedAtto: req.refundedAtto,
     closedAt: req.closedAt,
     demo: demoPlan,
+    verdict: req.verdict,
+    appealUntil: req.appealUntil,
+    appealWindow: req.appealWindow,
+    bondAtto: req.bondAtto,
+    canAppeal: req.canAppeal,
+    appellant: req.appeal.appellant,
+    appealOutcome: req.appeal.outcome,
+    prorataMemberAtto: req.prorataMemberAtto,
+    prorataProviderAtto: req.prorataProviderAtto,
     mock: isMock,
   };
   let wait: Wait | null = null;
@@ -298,8 +351,11 @@ function RequestBody({
         link,
         action: late ? askButton("Ask the demo provider again") : undefined,
       });
-    } else if (c.fn === "lapse" || c.fn === "collect") {
+    } else if (c.fn === "lapse" || c.fn === "collect" || c.fn === "finalize" || c.fn === "appeal") {
       wait = waitOf(threadGuide({ ...base, sending: c.fn }), { since: txSince, link });
+    } else if (c.fn === "decide_appeal") {
+      const late = !!wall && wall - txSince >= DEMO_LATE_S;
+      wait = waitOf(threadGuide({ ...base, deciding: late ? "late" : "busy" }), { since: txSince, link });
     }
   } else if (tx.final && tx.call && !tx.error && !landed(tx.call)) {
     // Final, but the thread on screen does not show it yet, or nothing was stored.
@@ -307,6 +363,8 @@ function RequestBody({
     if (c.fn === "reply") {
       if (outcome) wait = waitOf(updatingGuide(`Stamped ${outcome.verdict}. Putting it on the thread…`));
       else if (isDemoReply(c)) wait = waitOf(threadGuide({ ...base, demoState: "not-stored" }), { action: askButton("Ask the demo provider again") });
+    } else if (c.fn === "decide_appeal" && decided) {
+      wait = waitOf(updatingGuide(`Appeal ${decided.outcome}. Putting it on the thread…`));
     } else if (succeeded(tx.final)) {
       wait = waitOf(updatingGuide("Final. Updating the thread…"));
     }
@@ -323,9 +381,17 @@ function RequestBody({
   if (!wait && demoWaiting && skipped) wait = waitOf(threadGuide({ ...base, demoState: "silent" }), { action: askButton("Ask it to reply after all") });
   if (!wait) {
     const g = threadGuide(base);
-    wait = waitOf(g, { action: g.id === "lapse-ready" ? lapseButton : g.id === "collect-ready" ? collectButton : undefined });
+    const actions: Record<string, React.ReactNode> = { "lapse-ready": lapseButton, "collect-ready": collectButton, "finalize-ready": finalizeButton, "appeal-in": decideButton };
+    wait = waitOf(g, { action: actions[g.id] });
   }
   const replyForm = isProvider && req.status === "open" && phase === "reply" && req.repliesLeft > 0;
+  // The appeal form: the side the standing verdict went against, while its window runs, once per reply.
+  const loser = losingSide(req.verdict);
+  const appealNow =
+    appealOpen({ status: req.status, deadline: req.deadline, appealUntil: req.appealUntil, appealWindow: req.appealWindow, verdict: req.verdict, replies: req.replies.length }, clock) &&
+    req.appeal.reply !== req.replies.length;
+  const appealForm = appealNow && ((loser === "member" && isMember) || (loser === "provider" && isProvider));
+  const honouredSplit = `${gen(req.prorataMemberAtto)} back to the member, ${gen(req.prorataProviderAtto)} for the provider`;
   const closed = memberStatus === "refunded" || memberStatus === "served";
 
   return (
@@ -351,7 +417,22 @@ function RequestBody({
           {outcome && (
             <p className="text-sm">
               Stamped <strong>{outcome.verdict}</strong>.{" "}
-              {outcome.refundedAtto !== "0" ? `${gen(outcome.refundedAtto)} went back to the member in the same transaction.` : "Nothing moved."}
+              {outcome.refundedAtto !== "0"
+                ? `${gen(outcome.refundedAtto)} went back to the member in the same transaction.`
+                : outcome.status === "judged"
+                  ? "Nothing moved yet: the money waits for the appeal window."
+                  : "Nothing moved."}
+            </p>
+          )}
+          {appealSent?.kind === "refused" && (
+            <p role="alert" className="text-sm text-postal-ink">
+              The appeal was refused: {appealSent.reason} {appealSent.returnedAtto !== "0" ? `${gen(appealSent.returnedAtto)} came back in the same transaction.` : ""}
+            </p>
+          )}
+          {decided && (
+            <p className="text-sm">
+              Appeal <strong>{decided.outcome}</strong>: the second reading says <strong>{decided.second}</strong>, and <strong>{decided.verdict}</strong> stands.{" "}
+              {decided.refundedAtto !== "0" ? `${gen(decided.refundedAtto)} went back to the member.` : ""}
             </p>
           )}
         </div>
@@ -372,14 +453,37 @@ function RequestBody({
         <span>
           <Time at={req.deadline} className="text-[13px] text-ink" />
         </span>
+        <span className="field-label">If honoured</span>
+        <span data-testid="prorata">
+          <span className="mono">{honouredSplit}</span>
+          <span className="text-ink-3"> · pro-rata from the moment it was sent, by the chain clock</span>
+        </span>
+        <span className="field-label">Appeals</span>
+        <span>
+          {req.appealWindow > 0 ? (
+            <>
+              {windowLabel(req.appealWindow)} after each verdict, bond <span className="mono">{gen(req.bondAtto)}</span>
+              {req.appealUntil > 0 && req.status !== "appealed" && (
+                <>
+                  {" "}
+                  · open until <Time at={req.appealUntil} className="text-[13px] text-ink" />
+                </>
+              )}
+            </>
+          ) : (
+            "none on this plan: every verdict moves the money at once"
+          )}
+        </span>
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {req.status === "open" && <DeadlineChip deadline={req.deadline} />}
         <HeldChip heldAtto={memHeld} until={memEnd} />
         {req.status === "open" && <Pill tone="postal">{req.repliesLeft} {req.repliesLeft === 1 ? "reply" : "replies"} left</Pill>}
+        {req.status === "judged" && <Pill tone="postal">judged {req.verdict} · money waits for the appeal window</Pill>}
+        {req.status === "appealed" && <Pill tone="postal">appealed by the {req.appeal.appellant} · bond {gen(req.appeal.bondAtto)} held</Pill>}
       </div>
 
-      <Section title="The thread" hint="Each reply is read by the network against the rule in the same transaction, and stamped." className="mt-5">
+      <Section title="The thread" hint="Each reply is read by the network against the rule in the same transaction, and stamped; an appeal is read once more, finally." className="mt-5">
         <Thread t={req} me={me.address} freshFrom={freshFrom} />
         {req.status === "open" && req.replies.length === 0 && (
           <p className="mt-4 text-[13.5px] text-ink-3">
@@ -412,7 +516,7 @@ function RequestBody({
           {replyForm && (
             <div>
               <h3 className="text-[14px]">Reply as the provider</h3>
-              <p className="mt-0.5 text-[13px] text-ink-3">The network reads your reply against the rule in this same transaction. A stall sends the fee back at once.</p>
+              <p className="mt-0.5 text-[13px] text-ink-3">The network reads your reply against the rule in this same transaction. A stall sends the fee back once it settles; an honour sends the unused part back.</p>
               <div className="mt-2 rounded-[8px] border border-line">
                 <label htmlFor="reply-text" className="sr-only">
                   Your reply
@@ -444,7 +548,50 @@ function RequestBody({
               </div>
             </div>
           )}
-          {!replyForm && (
+          {appealForm && (
+            <div>
+              <h3 className="text-[14px]">Appeal the {req.verdict} stamp as the {loser}</h3>
+              <p className="mt-0.5 text-[13px] text-ink-3">
+                Once, before <Time at={req.appealUntil} className="text-[13px]" />, with exactly <span className="mono">{gen(req.bondAtto)}</span>. The network reads the same message and
+                reply again with your reason added; your reason adds no facts, it can only point at what the texts say. If the second reading says {wanted(loser)}, your bond comes back
+                and the money moves as that says; otherwise the bond goes to the other side. That reading is final.
+              </p>
+              <div className="mt-2 rounded-[8px] border border-line">
+                <label htmlFor="appeal-reason" className="sr-only">
+                  Your reason
+                </label>
+                <textarea
+                  id="appeal-reason"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  rows={3}
+                  placeholder={loser === "member" ? "Point at the words in the reply that put the cancellation off." : "Point at the words in the reply that confirm the cancellation."}
+                  aria-invalid={!!reasonIssue}
+                  aria-describedby="appeal-help"
+                  className="block min-h-[72px] w-full resize-y rounded-t-[8px] border-0 bg-pane px-3 py-2 text-[14.5px] leading-relaxed focus-visible:outline-2 focus-visible:-outline-offset-2"
+                />
+                <div className="border-t border-line-soft px-3 py-2.5">
+                  <p id="appeal-help" className="text-xs text-ink-3">
+                    <span className="mono">{[...plainReason].length}</span> / {MAX_REASON} characters, at least {MIN_REASON}, printable ASCII on one line.
+                    {reasonIssue && <span className="text-postal-ink"> {reasonIssue.charAt(0).toUpperCase() + reasonIssue.slice(1)}.</span>}
+                  </p>
+                  <div className="mt-3 flex justify-end">
+                    <WalletGate what="to appeal">
+                      <ToolButton
+                        variant="ink"
+                        icon={<IconReply />}
+                        disabled={tx.sending || !plainReason || !!reasonProblem(plainReason)}
+                        onClick={() => act(calls.appeal(req.id, plainReason, BigInt(req.bondAtto)))}
+                      >
+                        Appeal with a {gen(req.bondAtto)} bond
+                      </ToolButton>
+                    </WalletGate>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+          {!replyForm && !appealForm && (
             <p className="text-sm text-ink-2">
               {wait.lines?.need}
               {wait.action ? " The button is in the panel at the top of this thread." : ""}
@@ -478,6 +625,12 @@ function labelOf(call: Call, req: Request): string {
       return `Lapsing ${req.id}`;
     case "collect":
       return `Collecting ${req.membership} for the provider`;
+    case "appeal":
+      return `Appealing ${req.id}`;
+    case "decide_appeal":
+      return `Reading the appeal on ${req.id}`;
+    case "finalize":
+      return `Finalizing ${req.id}`;
     default:
       return call.fn;
   }

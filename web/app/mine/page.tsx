@@ -111,6 +111,11 @@ function MineBody({ address }: { address: string }) {
                       heldAtto: m.heldAtto,
                       refundedAtto: m.refundedAtto,
                       collectedAtto: m.collectedAtto,
+                      verdict: req.verdict,
+                      appealUntil: req.appealUntil,
+                      appealWindow: req.appealWindow,
+                      canAppeal: req.canAppeal,
+                      appellant: req.appeal.appellant,
                     })
                   : membershipLine({
                       now: clock,

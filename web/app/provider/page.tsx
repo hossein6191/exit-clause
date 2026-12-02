@@ -29,7 +29,7 @@ import { calls, hasContract, isMock, membershipPhaseNow, openedPlan, readMembers
 import { SAMPLE_PLANS } from "@/lib/demo-plans";
 import { gen, genText, tryAtto, windowLabel } from "@/lib/format";
 import { deskGuide, sendingGuide, signGuide } from "@/lib/guide";
-import { MAX_NAME, feeProblem, idNumber, nameProblem, periodProblem, plain, windowProblem } from "@/lib/rules";
+import { MAX_FEE, MAX_NAME, appealWindowProblem, bondProblem, feeProblem, idNumber, nameProblem, periodProblem, plain, windowProblem } from "@/lib/rules";
 import { FEE_CHIPS, NAME_CHIPS, PERIOD_CHIPS, WINDOW_CHIPS } from "@/lib/suggestions";
 import { DEMO_REPLY_LABEL, parseRemembered, rememberTx, rememberedRaw } from "@/lib/tx-memory";
 import type { Call, Membership, Plan, ReadResult, Request, TxStatus } from "@/lib/types";
@@ -73,6 +73,8 @@ function OpenPlan() {
   const [fee, setFee] = React.useState("");
   const [period, setPeriod] = React.useState("");
   const [windowMin, setWindowMin] = React.useState("");
+  const [appealMin, setAppealMin] = React.useState("");
+  const [bond, setBond] = React.useState("");
   const [opened, setOpened] = React.useState("");
   const tx = useTx((s: TxStatus, hash: string) => {
     const id = openedPlan(s);
@@ -86,19 +88,26 @@ function OpenPlan() {
   const feeAtto = tryAtto(fee);
   const periodS = /^\d+$/.test(period.trim()) ? Number(period) * 60 : NaN;
   const windowS = /^\d+$/.test(windowMin.trim()) ? Number(windowMin) * 60 : NaN;
+  const appealS = /^\d+$/.test(appealMin.trim()) ? Number(appealMin) * 60 : NaN;
+  const bondAtto = tryAtto(bond);
   const problems = {
     name: name ? nameProblem(plainName) : "",
     fee: fee ? (feeAtto === null ? "enter an amount like 0.5" : feeProblem(feeAtto)) : "",
     period: period ? (Number.isNaN(periodS) ? "enter whole minutes" : periodProblem(periodS)) : "",
     window: windowMin ? (Number.isNaN(windowS) ? "enter whole minutes" : windowProblem(windowS)) : "",
+    appeal: appealMin ? (Number.isNaN(appealS) ? "enter whole minutes, or 0" : appealWindowProblem(appealS)) : "",
+    bond: bond ? (bondAtto === null ? "enter an amount like 0.05" : bondProblem(bondAtto, feeAtto ?? MAX_FEE)) : "",
   };
-  const ready = !!plainName && feeAtto !== null && !Number.isNaN(periodS) && !Number.isNaN(windowS) && !Object.values(problems).some(Boolean);
+  const ready =
+    !!plainName && feeAtto !== null && bondAtto !== null && !Number.isNaN(periodS) && !Number.isNaN(windowS) && !Number.isNaN(appealS) && !Object.values(problems).some(Boolean);
 
   const fill = (p: (typeof SAMPLE_PLANS)[number]) => {
     setName(p.name);
     setFee(genText(p.feeAtto));
     setPeriod(String(p.period / 60));
     setWindowMin(String(p.window / 60));
+    setAppealMin(String(p.appeal / 60));
+    setBond(genText(p.bondAtto));
   };
 
   return (
@@ -132,14 +141,29 @@ function OpenPlan() {
             <Suggest label="Suggested reply windows" chips={WINDOW_CHIPS.map((c) => ({ label: c.label, value: String(c.value / 60) }))} onPick={setWindowMin} isOn={(v) => v === windowMin} />
           </Field>
         </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Appeal window (minutes)" htmlFor="plan-appeal" help="0 for no appeals, or 5 minutes to 7 days, counted from each verdict. The money waits for it." problem={problems.appeal}>
+            <input id="plan-appeal" className="field mono" inputMode="numeric" value={appealMin} onChange={(e) => setAppealMin(e.target.value)} aria-invalid={!!problems.appeal} autoComplete="off" />
+          </Field>
+          <Field label="Appeal bond (GEN)" htmlFor="plan-bond" help="0.01 GEN up to the fee; the same for both sides. A dismissed appeal pays it to the other side." problem={problems.bond}>
+            <input id="plan-bond" className="field mono" inputMode="decimal" value={bond} onChange={(e) => setBond(e.target.value)} aria-invalid={!!problems.bond} autoComplete="off" />
+          </Field>
+        </div>
         {ready && (
           <p className="text-[13px] text-ink-2">
-            {plainName}: <span className="mono">{gen(feeAtto!)}</span> for {windowLabel(periodS)}, {windowLabel(windowS)} to reply to a cancellation.
+            {plainName}: <span className="mono">{gen(feeAtto!)}</span> for {windowLabel(periodS)}, {windowLabel(windowS)} to reply to a cancellation,{" "}
+            {appealS > 0 ? (
+              <>
+                {windowLabel(appealS)} to appeal a verdict with a <span className="mono">{gen(bondAtto!)}</span> bond.
+              </>
+            ) : (
+              "no appeals: every verdict moves the money at once."
+            )}
           </p>
         )}
         <div>
           <WalletGate what="to open a plan">
-            <ToolButton variant="ink" icon={<IconPlus />} disabled={!ready || tx.sending} onClick={() => void tx.start(calls.openPlan(plainName, feeAtto!, periodS, windowS))}>
+            <ToolButton variant="ink" icon={<IconPlus />} disabled={!ready || tx.sending} onClick={() => void tx.start(calls.openPlan(plainName, feeAtto!, periodS, windowS, appealS, bondAtto!))}>
               Open plan
             </ToolButton>
           </WalletGate>

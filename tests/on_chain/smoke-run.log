@@ -1,0 +1,168 @@
+[20:46:38] PROVIDER  0x63d2f3220B07143b820BAC801e9f8ee6ce66D18a  runs Ironside Gym and Northwind Stream; replies to cancellations, appeals a verdict it lost
+           MEMBERA   0x66950102250eAcCaAFa72A7731F129Ffb6c9B192  joins the gym and the stream; cancels both, appeals the verdict on the gym
+           MEMBERB   0x590Ed6c254CA9135aE4721f05b906514e04a7b50  joins the gym and the stream; cancels the gym and is stalled
+           MEMBERC   0x81e3b6892c83955E7454C080921BbD1bc958EcFc  joins the gym and cancels; the reply asks for the key fob back
+           MEMBERD   0x195ff4aB26A18228Af329ae91E38fb252f638c8E  joins the gym only if C's appeal was not upheld; the reply puts the end a month out
+           STRANGER  0x01862CE9D24e415819EB2b578f9ADEEABFd3F669  holds nothing; tries what it may not, lapses, finalizes and collects for others
+
+[20:46:38] ---- 1: deploy, and two plans
+      [20:47:19] PROVIDER deploy  0x5250ca7a56bc17e1f1113b05ed3cc7e7b9c62f5fd07a049b1a2f792769fc3e19  FINALIZED FINISHED_WITH_RETURN  4 agree, 0 disagree, 1 idle  fee 79205750003529  0x620654D2b8a7bF2AF61b6d20c5FB70667992624e
+      Exit Clause at 0x620654D2b8a7bF2AF61b6d20c5FB70667992624e
+PASS  PROVIDER deploys contracts/exit_clause.py (GenVM v0.4) with quoted fees: FINALIZED, FINISHED_WITH_RETURN  - 4 agree, 0 disagree, 1 idle  fee 79205750003529
+      [20:48:00] PROVIDER open_plan(Ironside Gym, monthly, 500000000000000000, 2400, 1800, 900, 50000000000000000)  0xca3be2c3386f9c09949a46d50f2e63a6e9a71095d9fff814f8892b6289943263  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 78633500002823
+PASS  PROVIDER opens P1, Ironside Gym: 0.5 GEN a 40-minute period, a 30-minute reply window, a 15-minute appeal window, a 0.05 GEN bond  - {"ok": true, "plan": "P1", "provider": "0x63d2f3220b07143b820bac801e9f8ee6ce66d18a", "name": "Ironside Gym, monthly", "fee": "500000000000000000", "period": 240
+      [20:48:40] PROVIDER open_plan(Northwind Stream, prem, 300000000000000000, 600, 300, 0, 10000000000000000)  0x9ae55bbd0121246ddce08e7376b7c01ff259d8805923ee7123fa06fc5d640846  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 78633500002823
+PASS  PROVIDER opens P2, Northwind Stream: 0.3 GEN a 10-minute period, a 5-minute reply window, no appeals  - {"ok": true, "plan": "P2", "provider": "0x63d2f3220b07143b820bac801e9f8ee6ce66d18a", "name": "Northwind Stream, premium", "fee": "300000000000000000", "period":
+
+[20:48:40] ---- 2: joins, refusals, cancellations
+      [20:49:23] MEMBERA join(P1) +0.5 GEN  0x5e2cec946e7cc636311ab946cb3689a2c31d3ea68792c3bf978fe2b00c44e81b  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 78634500002823
+PASS  MEMBERA joins P1 with exactly 0.5 GEN; the contract holds it  - M1  3 agree, 0 disagree, 2 idle
+      [20:50:06] MEMBERB join(P1) +0.5 GEN  0x494c21f663a1be9fbc712f041e307a2c788f7185bfa9eac28c36160124209532  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 78635000002823
+PASS  MEMBERB joins P1 with exactly 0.5 GEN; the contract holds it  - M2  3 agree, 0 disagree, 2 idle
+      [20:50:49] MEMBERC join(P1) +0.5 GEN  0x59ae3e0254b126acbe226bc3701a042914732be86a5fd9cc23f4993c6082c723  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 78635250002823
+PASS  MEMBERC joins P1 with exactly 0.5 GEN; the contract holds it  - M3  3 agree, 0 disagree, 2 idle
+      [20:51:31] STRANGER join(P1) +0.25 GEN  0x0d6c69296a565bfc2649eedb934d7b46582eb6396aa276ad0717624ed5194291  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 126304750002823
+PASS  STRANGER joins P1 with 0.25 GEN: refused, ok:false, and the 0.25 GEN came back in the same transaction  - {"ok": false, "plan": "P1", "membership": "", "reason": "send exactly the fee of 500000000000000000 atto to join P1; this one sent 250000000
+      [20:52:09] MEMBERA join(P2) +0.3 GEN  0x1a69cf19c9c31d3348f2809eade0ffbebc47776c9add241ef9f82b7cebbf4263  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 78634500002823
+PASS  MEMBERA joins P2 with exactly 0.3 GEN  - M4
+      [20:52:51] MEMBERB join(P2) +0.3 GEN  0xc128bd6c1413dcbabf1056e1294aa53a0f0e0ca1e889e5605400c7ee15982739  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 78634750002823
+PASS  MEMBERB joins P2 with exactly 0.3 GEN  - M5
+      [20:53:33] STRANGER cancel(M1, I would like to cancel)  0x1d4d797953d20b68dfc275df18cf9bd945daa93f11d6602cca9ae9c0adf16209  FINALIZED FINISHED_WITH_ERROR  4 agree, 0 disagree, 1 idle  fee 78628000003529
+PASS  STRANGER cancels A's gym membership: refused, only the member may  - [EXPECTED] only the member who holds M1 may cancel it
+      [20:54:15] PROVIDER collect(M1)  0xf2fd68aadeb863db4a29a51d85207d84b885a9df3a7f113a32ff39cb134eb4e6  FINALIZED FINISHED_WITH_ERROR  3 agree, 0 disagree, 2 idle  fee 78628000002823
+PASS  PROVIDER collects A's gym fee while the period runs: refused  - [EXPECTED] the period of M1 runs for another 2108 seconds; its fee is held until it ends
+      [20:54:56] MEMBERA cancel(M1, Please cancel my Irons)  0xe1d6628b97d481a81ea9bb1822b904623cc3d34b03d11ecf8a2e10a0c836d5de  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 78635750002823
+PASS  MEMBERA cancels M1: request R1, the reply window starts; the pro-rata quote is 0.43041666666666667 GEN back if honoured  - {"ok": true, "request": "R1", "membership": "M1", "plan": "P1", "member": "0x66950102250eaccaafa72a7731f129ffb6c9b192", "status": "open", "deadline": 1796246657
+      [20:55:37] MEMBERB cancel(M2, I would like to cancel)  0x0e759ddd33e93bbaa289b4802e9eb1f82f27a21a7adabac831571bdc2c6e8e18  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 78635500002823
+PASS  MEMBERB cancels M2: request R2, the reply window starts; the pro-rata quote is 0.430625 GEN back if honoured  - {"ok": true, "request": "R2", "membership": "M2", "plan": "P1", "member": "0x590ed6c254ca9135ae4721f05b906514e04a7b50", "status": "open", "deadline": 1796246698
+      [20:56:18] MEMBERC cancel(M3, Please cancel my membe)  0xeb62edf9c8a2d745464864bfe2c89b7e2cc0b272df1e6c4e509e031d504a164e  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 78635500002823
+PASS  MEMBERC cancels M3: request R3, the reply window starts; the pro-rata quote is 0.43125 GEN back if honoured  - {"ok": true, "request": "R3", "membership": "M3", "plan": "P1", "member": "0x81e3b6892c83955e7454c080921bbd1bc958ecfc", "status": "open", "deadline": 1796246739
+      [20:56:57] MEMBERA cancel(M4, Please cancel my North)  0xdc5f9f1c6a53fe6093d63b490ee9abe4accf1c5927a0599f157305f9e07429c2  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 78635000002823
+PASS  MEMBERA cancels M4: request R4, the reply window starts; the pro-rata quote is 0.1565 GEN back if honoured  - {"ok": true, "request": "R4", "membership": "M4", "plan": "P2", "member": "0x66950102250eaccaafa72a7731f129ffb6c9b192", "status": "open", "deadline": 1796245280
+      [20:57:37] STRANGER reply(R1, Your membership is can)  0x589776c922c97005dde1cf0b509509342cd5afc7e3df33ed802050318f1eb7e3  FINALIZED FINISHED_WITH_ERROR  3 agree, 0 disagree, 2 idle  fee 78628000002823
+PASS  STRANGER replies to A's cancellation: refused, only the provider may  - [EXPECTED] only the provider of P1 may reply to R1
+
+[20:57:37] ---- 3: A is honoured, appeals, and the appeal is dismissed
+      [20:58:28] PROVIDER reply(R1, Your membership is can)  0xe04bb10a38cf83efd180cafc9b8d21db2401156c09a3ae7c78362d8263950526  FINALIZED FINISHED_WITH_RETURN  3 agree, 1 disagree, 1 idle  fee 78746750002823
+PASS  PROVIDER replies to A with a clean confirmation: honoured (YN), and NOTHING moves while the 15-minute appeal window runs  - 3 agree, 1 disagree, 1 idle  {"ok": true, "request": "R1", "membership": "M1", "verdict": "honoured", "mask": "YN", "status": "judged", "replies": 1, "verdicts": ["honoured"], "refunded": "
+      [20:59:09] STRANGER appeal(R1, The reply does not say) +0.05 GEN  0xb401f7f1166850efcc4a1533da0fb01cef8c664ace58691b62b8677930721589  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 126304750002823
+PASS  STRANGER appeals A's verdict with a 0.05 GEN bond: refused, ok:false, and the bond came back in the same transaction  - {"ok": false, "request": "R1", "reason": "only the member or the provider of R1 may appeal it", "returned": "50000000000000000"}
+      [20:59:52] PROVIDER appeal(R1, The reply does not say) +0.05 GEN  0x5798cc75dface8ef94b642600365e6eecb15014a057bf2922261f9cc47b99f16  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 126304750002823
+PASS  PROVIDER appeals the honoured verdict it won: refused, only the side it went against may appeal  - {"ok": false, "request": "R1", "reason": "the verdict honoured went against the member; only the member may appeal it", "returned": "5000000
+      [21:00:38] MEMBERA appeal(R1, The reply does not say) +0.05 GEN  0x62c182c4976c7226758b583cae6e4f5ba0895d88247403333c0bac495fd65e63  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 78631250002823
+PASS  A appeals the honoured verdict with exactly the 0.05 GEN bond and a short reason; no model runs, the request is frozen  - {"ok": true, "request": "R1", "appellant": "member", "reply": 1, "against": "honoured", "bond": "50000000000000000", "status": "appealed"}
+      [21:01:42] STRANGER decide_appeal(R1)  0x752aa4f961315bdeddb194b09914d3f58494590f5205672e5f13dedbb81659ec  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 128597750002823
+PASS  STRANGER has the appeal read: the second reading (REASON added, both orders) is honoured (YN), so the appeal is dismissed  - 3 agree, 0 disagree, 2 idle  {"ok": true, "request": "R1", "appellant": "member", "mask": "YN", "appeal_verdict": "honoured", "outcome": "dismissed", "verdict": "honoured", "status": "honoured", "bond": "50000000000000000", "bond
+PASS  dismissed: A's 0.05 GEN bond went to the PROVIDER, and the honoured verdict settled in the same transaction  - {"memberA":"430416666666666666","provider":"50000000000000000"}
+PASS  honoured settles with the pro-rata refund: A got back 0.43041666666666667 GEN, fee * (end - sent_at) / period rounded down (2066 of 2400 seconds unused); the rest stays held for the provider until the period ends  - refunded 430416666666666666  held 69583333333333334
+      [21:02:25] MEMBERA appeal(R1, The reply does not say) +0.05 GEN  0x420ec902733c0ae3c90d0be76484cbc126390bdf761aea5dbcd396622b01e249  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 126304750002823
+PASS  A appeals the same request again: refused, there is no second appeal, and the bond came back  - {"ok": false, "request": "R1", "reason": "R1 is honoured and settled; there is no second appeal", "returned": "50000000000000000"}
+
+[21:02:25] ---- 4: B is stalled, nobody appeals, the money waits for the window
+      [21:03:30] PROVIDER reply(R2, We're sorry to see you)  0x466f8c903645f52b10167212b751b7d798e34fdf54877b6dc28b2139dedcb323  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 78747000002823
+PASS  PROVIDER replies to B asking for a phone call: stalled (NY); the 0.5 GEN stays held while the provider may appeal  - 3 agree, 0 disagree, 2 idle  {"ok": true, "request": "R2", "membership": "M2", "verdict": "stalled", "mask": "NY", "status": "judged", "replies": 1, "verdicts": ["stalled"], "refunded": "0"
+      [21:04:14] STRANGER finalize(R2)  0x0d0087d3a3a6881e546ffbf136100e2a8384e83ad0cf7bb74b7f003b2343e35b  FINALIZED FINISHED_WITH_ERROR  3 agree, 0 disagree, 2 idle  fee 78628000002823
+PASS  STRANGER finalizes B before the appeal window closes: refused, the money is held until it closes  - [EXPECTED] the appeal window of R2 runs for another 836 seconds; the money is held until it closes
+
+[21:04:14] ---- 5: an appeal that is upheld
+      [21:04:56] MEMBERC cancel(M3, Please cancel my membe)  0x619a78bc60454a2f6712e7cfdbb4a87df388f9dfc4b2a6201e710fddd370abc7  FINALIZED FINISHED_WITH_ERROR  4 agree, 0 disagree, 1 idle  fee 78628000003529
+FAIL  MEMBERC cancels M3: request undefined  - [EXPECTED] M3 already has its cancellation, R3; one request per membership
+      [21:05:41] PROVIDER reply(undefined, Your membership is can)  0x1afb22b5aafc42a74fbf4f2549e9c247f4a07705161fc0cc0c91a658c0720c31  FINALIZED FINISHED_WITH_ERROR  4 agree, 0 disagree, 1 idle  fee 78628000003529
+FAIL  PROVIDER replies to MEMBERC: "Your membership is cancelled and ends with this month. Pleas...": undefined (undefined); nothing moves yet  - 4 agree, 0 disagree, 1 idle  [EXPECTED] the request id and the reply are strings
+      [21:06:30] PROVIDER appeal(undefined, The reply confirms the) +0.05 GEN  0x059111a4dfaa16b63a0eca5fbf1fa7de526c65d5cc112622bafc4ddd9b231057  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 126304750002823
+FAIL  PROVIDER, the side the undefined verdict went against, appeals with the 0.05 GEN bond: "The reply confirms the cancellation outright; returning the fob is a r..."  - {"ok": false, "request": "", "reason": "the request id and the reason are strings", "returned": "50000000000000000"}
+
+[resumed after fixing the C request key in upheldCase; the three FAIL lines above are the bug's own transactions, which changed nothing]
+[21:10:42] PROVIDER  0x63d2f3220B07143b820BAC801e9f8ee6ce66D18a  runs Ironside Gym and Northwind Stream; replies to cancellations, appeals a verdict it lost
+           MEMBERA   0x66950102250eAcCaAFa72A7731F129Ffb6c9B192  joins the gym and the stream; cancels both, appeals the verdict on the gym
+           MEMBERB   0x590Ed6c254CA9135aE4721f05b906514e04a7b50  joins the gym and the stream; cancels the gym and is stalled
+           MEMBERC   0x81e3b6892c83955E7454C080921BbD1bc958EcFc  joins the gym and cancels; the reply asks for the key fob back
+           MEMBERD   0x195ff4aB26A18228Af329ae91E38fb252f638c8E  joins the gym only if C's appeal was not upheld; the reply puts the end a month out
+           STRANGER  0x01862CE9D24e415819EB2b578f9ADEEABFd3F669  holds nothing; tries what it may not, lapses, finalizes and collects for others
+
+[21:10:42] ---- 1: deploy, and two plans
+      Exit Clause at 0x620654D2b8a7bF2AF61b6d20c5FB70667992624e
+PASS  PROVIDER deploys contracts/exit_clause.py (GenVM v0.4) with quoted fees: FINALIZED, FINISHED_WITH_RETURN  - 4 agree, 0 disagree, 1 idle  fee 79205750003529
+PASS  PROVIDER opens P1, Ironside Gym: 0.5 GEN a 40-minute period, a 30-minute reply window, a 15-minute appeal window, a 0.05 GEN bond  - {"ok": true, "plan": "P1", "provider": "0x63d2f3220b07143b820bac801e9f8ee6ce66d18a", "name": "Ironside Gym, monthly", "fee": "500000000000000000", "period": 240
+PASS  PROVIDER opens P2, Northwind Stream: 0.3 GEN a 10-minute period, a 5-minute reply window, no appeals  - {"ok": true, "plan": "P2", "provider": "0x63d2f3220b07143b820bac801e9f8ee6ce66d18a", "name": "Northwind Stream, premium", "fee": "300000000000000000", "period":
+
+[21:10:42] ---- 2: joins, refusals, cancellations
+PASS  MEMBERA joins P1 with exactly 0.5 GEN; the contract holds it  - M1  3 agree, 0 disagree, 2 idle
+PASS  MEMBERB joins P1 with exactly 0.5 GEN; the contract holds it  - M2  3 agree, 0 disagree, 2 idle
+PASS  MEMBERC joins P1 with exactly 0.5 GEN; the contract holds it  - M3  3 agree, 0 disagree, 2 idle
+PASS  STRANGER joins P1 with 0.25 GEN: refused, ok:false, and the 0.25 GEN came back in the same transaction  - {"ok": false, "plan": "P1", "membership": "", "reason": "send exactly the fee of 500000000000000000 atto to join P1; this one sent 250000000
+PASS  MEMBERA joins P2 with exactly 0.3 GEN  - M4
+PASS  MEMBERB joins P2 with exactly 0.3 GEN  - M5
+PASS  STRANGER cancels A's gym membership: refused, only the member may  - [EXPECTED] only the member who holds M1 may cancel it
+PASS  PROVIDER collects A's gym fee while the period runs: refused  - [EXPECTED] the period of M1 runs for another 2108 seconds; its fee is held until it ends
+PASS  MEMBERA cancels M1: request R1, the reply window starts; the pro-rata quote is 0.43041666666666667 GEN back if honoured  - {"ok": true, "request": "R1", "membership": "M1", "plan": "P1", "member": "0x66950102250eaccaafa72a7731f129ffb6c9b192", "status": "open", "deadline": 1796246657
+PASS  MEMBERB cancels M2: request R2, the reply window starts; the pro-rata quote is 0.430625 GEN back if honoured  - {"ok": true, "request": "R2", "membership": "M2", "plan": "P1", "member": "0x590ed6c254ca9135ae4721f05b906514e04a7b50", "status": "open", "deadline": 1796246698
+PASS  MEMBERC cancels M3: request R3, the reply window starts; the pro-rata quote is 0.43125 GEN back if honoured  - {"ok": true, "request": "R3", "membership": "M3", "plan": "P1", "member": "0x81e3b6892c83955e7454c080921bbd1bc958ecfc", "status": "open", "deadline": 1796246739
+PASS  MEMBERA cancels M4: request R4, the reply window starts; the pro-rata quote is 0.1565 GEN back if honoured  - {"ok": true, "request": "R4", "membership": "M4", "plan": "P2", "member": "0x66950102250eaccaafa72a7731f129ffb6c9b192", "status": "open", "deadline": 1796245280
+PASS  STRANGER replies to A's cancellation: refused, only the provider may  - [EXPECTED] only the provider of P1 may reply to R1
+
+[21:10:42] ---- 3: A is honoured, appeals, and the appeal is dismissed
+PASS  PROVIDER replies to A with a clean confirmation: honoured (YN), and NOTHING moves while the 15-minute appeal window runs  - 3 agree, 1 disagree, 1 idle  {"ok": true, "request": "R1", "membership": "M1", "verdict": "honoured", "mask": "YN", "status": "judged", "replies": 1, "verdicts": ["honoured"], "refunded": "
+PASS  STRANGER appeals A's verdict with a 0.05 GEN bond: refused, ok:false, and the bond came back in the same transaction  - {"ok": false, "request": "R1", "reason": "only the member or the provider of R1 may appeal it", "returned": "50000000000000000"}
+PASS  PROVIDER appeals the honoured verdict it won: refused, only the side it went against may appeal  - {"ok": false, "request": "R1", "reason": "the verdict honoured went against the member; only the member may appeal it", "returned": "5000000
+PASS  A appeals the honoured verdict with exactly the 0.05 GEN bond and a short reason; no model runs, the request is frozen  - {"ok": true, "request": "R1", "appellant": "member", "reply": 1, "against": "honoured", "bond": "50000000000000000", "status": "appealed"}
+PASS  STRANGER has the appeal read: the second reading (REASON added, both orders) is honoured (YN), so the appeal is dismissed  - 3 agree, 0 disagree, 2 idle  {"ok": true, "request": "R1", "appellant": "member", "mask": "YN", "appeal_verdict": "honoured", "outcome": "dismissed", "verdict": "honoured", "status": "honoured", "bond": "50000000000000000", "bond
+PASS  dismissed: A's 0.05 GEN bond went to the PROVIDER, and the honoured verdict settled in the same transaction  - {"memberA":"430416666666666666","provider":"50000000000000000"}
+PASS  honoured settles with the pro-rata refund: A got back 0.43041666666666667 GEN, fee * (end - sent_at) / period rounded down (2066 of 2400 seconds unused); the rest stays held for the provider until the period ends  - refunded 430416666666666666  held 69583333333333334
+PASS  A appeals the same request again: refused, there is no second appeal, and the bond came back  - {"ok": false, "request": "R1", "reason": "R1 is honoured and settled; there is no second appeal", "returned": "50000000000000000"}
+
+[21:10:42] ---- 4: B is stalled, nobody appeals, the money waits for the window
+PASS  PROVIDER replies to B asking for a phone call: stalled (NY); the 0.5 GEN stays held while the provider may appeal  - 3 agree, 0 disagree, 2 idle  {"ok": true, "request": "R2", "membership": "M2", "verdict": "stalled", "mask": "NY", "status": "judged", "replies": 1, "verdicts": ["stalled"], "refunded": "0"
+PASS  STRANGER finalizes B before the appeal window closes: refused, the money is held until it closes  - [EXPECTED] the appeal window of R2 runs for another 836 seconds; the money is held until it closes
+
+[21:10:42] ---- 5: an appeal that is upheld
+      [21:11:56] PROVIDER reply(R3, Your membership is can)  0xacb04bf90e8c676518f3d91231d863723307a7847a6cf5c77c39122f1144381a  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 236171000006348
+PASS  PROVIDER replies to MEMBERC: "Your membership is cancelled and ends with this month. Pleas...": honoured (YN); nothing moves yet  - 3 agree, 0 disagree, 2 idle  {"ok": true, "request": "R3", "membership": "M3", "verdict": "honoured", "mask": "YN", "status": "judged", "replies": 1, "verdicts": ["honoured"], "refunded": "
+      [21:12:37] MEMBERC appeal(R3, The reply asks me to c) +0.05 GEN  0x3c8eeffd54e1c57a458e2de6b909038cf9499590e4cc47856443896b2de2673a  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 78631500002823
+PASS  MEMBERC, the side the honoured verdict went against, appeals with the 0.05 GEN bond: "The reply asks me to come to the front desk, and the rule says no visi..."  - {"ok": true, "request": "R3", "appellant": "member", "reply": 1, "against": "honoured", "bond": "50000000000000000", "status": "appealed"}
+      [21:14:20] STRANGER decide_appeal(R3)  0x5313ef5f8684d41c2b40736d3978cb6a30ff702b3badbeaf90fa856c584dd7cd  FINALIZED FINISHED_WITH_RETURN  3 agree, 1 disagree, 1 idle  fee 335868250006348
+PASS  STRANGER has R3's appeal read: honoured (YN), dismissed; the bond went to PROVIDER, the request is honoured  - 3 agree, 1 disagree, 1 idle  {"ok": true, "request": "R3", "appellant": "member", "mask": "YN", "appeal_verdict": "honoured", "outcome": "dismissed", "verdict": "honoured", "status": "honoured", "bond": "50000000000000000", "bond_to": "0x63d2f3220b0
+      C's appeal was not upheld; D tries the month-of-notice reply
+      [21:15:04] MEMBERD join(P1) +0.5 GEN  0x934969b7f910121759790c0befe6588e88a4d75cdbb3ccb2de2294eced96b02a  FINALIZED FINISHED_WITH_RETURN  4 agree, 0 disagree, 1 idle  fee 78636500003529
+PASS  MEMBERD joins P1 with exactly 0.5 GEN  - M7
+      [21:15:46] MEMBERD cancel(M7, Please cancel my membe)  0xbb26475bfb3b259aa50cd54dd974e5d3d4e596b8ce301782eaa3a553ddcfd584  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 78636250002823
+PASS  MEMBERD cancels M7: request R6  - {"ok": true, "request": "R6", "membership": "M7", "plan": "P1", "member": "0x195ff4ab26a18228af329ae91e38fb252f638c8e", 
+      [21:16:43] PROVIDER reply(R6, Your cancellation is c)  0x79403cc9f0154fcfbcd8a5dea0e0ea9afd97d61d0ea42440700a3fc85ce5672f  FINALIZED FINISHED_WITH_RETURN  3 agree, 2 disagree, 0 idle  fee 78747250002823
+PASS  PROVIDER replies to MEMBERD: "Your cancellation is confirmed. Under our terms it takes eff...": stalled (NY); nothing moves yet  - 3 agree, 2 disagree, 0 idle  {"ok": true, "request": "R6", "membership": "M7", "verdict": "stalled", "mask": "NY", "status": "judged", "replies": 1, "verdicts": ["stalled"], "refunded": "0"
+      [21:17:27] PROVIDER appeal(R6, The reply confirms the) +0.05 GEN  0x46bc4d8a2c8c9727327e95367a93d14337f4205b50a995de7bb7946b2bbae1a4  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 78631750002823
+PASS  PROVIDER, the side the stalled verdict went against, appeals with the 0.05 GEN bond: "The reply confirms the cancellation itself; the notice period only set..."  - {"ok": true, "request": "R6", "appellant": "provider", "reply": 1, "against": "stalled", "bond": "50000000000000000", "status": "appealed"}
+      [21:18:33] STRANGER decide_appeal(R6)  0x2e473520c8837894b6a8e23198fa8faa8f11cb14f8ec87a7bb57a425f4c23be9  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 128598500002823
+PASS  STRANGER has R6's appeal read: stalled (NY), dismissed; the bond went to MEMBERD, the request is stalled  - 3 agree, 0 disagree, 2 idle  {"ok": true, "request": "R6", "appellant": "provider", "mask": "NY", "appeal_verdict": "stalled", "outcome": "dismissed", "verdict": "stalled", "status": "stalled", "bond": "50000000000000000", "bond_to": "0x195ff4ab26a1
+FAIL  one appeal in this run was UPHELD: the appellant's bond came back and the money moved as the second reading said  - case none
+
+[21:18:34] ---- 6: the stream lapses with no reply; B's stalled verdict is finalized
+      [21:19:19] STRANGER lapse(R4)  0x287e59e10ca6ef214cbeb148fe42f875d6b5f604f6dc3cd1b927e1f6a8d85105  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 126308750002823
+PASS  STRANGER lapses A's stream request after the window: the 0.3 GEN goes back to A by rule, no model asked  - 3 agree, 0 disagree, 2 idle  {"ok": true, "request": "R4", "membership": "M4", "status": "lapsed", "member": "0x66950102250eaccaafa72a7731f129ffb6c9b
+      [21:20:00] STRANGER finalize(R2)  0x94a60c243ef31e00149e8163f3588b00edd5af6797a1827ee1febb6cd1c28042  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 126308750002823
+PASS  STRANGER finalizes B once the appeal window closed with no appeal: the whole 0.5 GEN goes back to B  - 3 agree, 0 disagree, 2 idle  {"ok": true, "request": "R2", "verdict": "stalled", "status": "stalled", "refunded": "500000000000000000", "member": "0x
+      [21:20:41] PROVIDER appeal(R2, The reply confirms the) +0.05 GEN  0x975d2390cb9bf47f4d99ff5cdd8a24ec5486b0a7b9b0f17ac048e59dbc1f6c7a  FINALIZED FINISHED_WITH_RETURN  4 agree, 0 disagree, 1 idle  fee 126304750003529
+PASS  PROVIDER appeals B's verdict after it settled: refused, and the bond came back  - {"ok": false, "request": "R2", "reason": "R2 is stalled and settled; there is no second appeal", "returned": "50000000000000000"}
+
+[21:20:42] ---- 7: the periods end and the provider is paid
+      [21:21:28] STRANGER collect(M5)  0x93c6aed9d61648edaf5330b1e4dd2339278287252565fe71f4929d3d8d642fd7  FINALIZED FINISHED_WITH_RETURN  3 agree, 0 disagree, 2 idle  fee 126307000002823
+PASS  STRANGER collects B's stream period, never cancelled: the 0.3 GEN goes to the PROVIDER  - {"ok": true, "membership": "M5", "plan": "P2", "provider": "0x63d2f3220b07143b820bac801e9f8ee6ce66d18a", "collected": "3
+      [21:21:32] waiting 451 s, by the chain clock, for M1's period to end
+      [21:29:46] STRANGER collect(M1)  0xd45da81e3d0045b7ee7e7fa1e8bac8b1e80077faae5d8beff8264ac6bc86f395  FINALIZED FINISHED_WITH_RETURN  4 agree, 0 disagree, 1 idle  fee 126307000003529
+PASS  STRANGER collects M1 after its period: the used part, 0.06958333333333333 GEN, goes to the PROVIDER  - {"ok": true, "membership": "M1", "plan": "P1", "provider": "0x63d2f3220b07143b820bac801e9f8ee6ce66d18a", "collected": "6
+      [21:29:55] waiting 34 s, by the chain clock, for M3's period to end
+      [21:31:16] STRANGER collect(M3)  0x379d287620209e4f88d10811d9ac7cac323a458e385c9effaefb1dc92e8b9917  FINALIZED FINISHED_WITH_RETURN  4 agree, 0 disagree, 1 idle  fee 126307250003529
+PASS  STRANGER collects M3 after its period: the used part, 0.06875 GEN, goes to the PROVIDER  - {"ok": true, "membership": "M3", "plan": "P1", "provider": "0x63d2f3220b07143b820bac801e9f8ee6ce66d18a", "collected": "6
+PASS  MEMBERD's gym membership M7 holds nothing (refunded); nothing to collect  - refunded
+
+[21:31:17] ---- 8: the views, the code, and the money
+FAIL  stats(): 6 requests, 3 honoured, 2 stalled, 1 lapsed, 4 appeals (0 upheld, 4 dismissed); nothing held and no bond held  - {"plans":10,"closed_plans":0,"memberships":7,"requests":6,"open_requests":0,"honoured":3,"stalled":2,"lapsed":1,"replies":5,"unclear_replies":0,"refunds":6,"refunded":"2603333333333333332","collections":4,"collected":"496666666666666668","held":"0","appeals":4,"upheld":0,"dismissed":4,"bonds_held":"0","bonds_back":"0","bonds_paid":"200000000000000000","balance":"0","refused_payments":6,"returned":"500000000000000000","now":1796247080}
+PASS  rules(): the rule word for word, the appeal askings with REASON, the pro-rata formula  - rule,reading,value,askings,appeal_askings,appeal_note,combine,compared,model_sees,appeal,prorata,money,who,limits,untrusted
+PASS  the contract's own balance is zero: every fee, part of a fee and bond went where its row says  - 0
+PASS  the code deployed at 0x620654D2b8a7bF2AF61b6d20c5FB70667992624e is byte for byte contracts/exit_clause.py  - 73405 bytes, sha256 77834cc8c24ffbe04e4c8dc50c39f2001c9602f43dc408594fc1c36eaccc576e
+FAIL  over the run every account ends exactly where the receipts say, its own bonds included, less exactly the fees its own transactions paid; the movements sum to zero  - PROVIDER 0.487009646583291 (receipts 0.4883333333333333, fees 1323686750042342 atto)  MEMBERA -0.12010280908335028 (receipts -0.11958333333333333, fees 519475750016938 atto)  MEMBERB -0.30023590525000843 (receipts -0.3, fees 235905250008469 atto)  MEMBERC -0.119064530250012 (receipts -0.11875, fees 314530250011998 atto)  MEMBERD 0.04984272724999365 (receipts 0.05, fees 157272750006352 atto)  STRANGER -0.001791724750045165 (receipts 0, fees 1713096750042342 atto)
+PASS  every transaction of the run is FINALIZED with an execution result, and every one paid a settled fee  - RETURN RETURN RETURN RETURN RETURN RETURN RETURN RETURN RETURN ERROR ERROR RETURN RETURN RETURN RETURN ERROR RETURN RETURN RETURN RETURN RETURN RETURN RETURN ERROR RETURN RETURN RETURN RETURN RETURN RETURN RETURN RETURN RETURN RETURN RETURN RETURN RETURN RETURN
+
+45 passed, 3 failed
+Exit Clause: 0x620654D2b8a7bF2AF61b6d20c5FB70667992624e
+fees paid (atto): PROVIDER 1323686750042342  MEMBERA 519475750016938  MEMBERB 235905250008469  MEMBERC 314530250011998  MEMBERD 157272750006352  STRANGER 1713096750042342
+transactions: 38 in 38 steps; sent a second time: none

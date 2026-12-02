@@ -16,6 +16,7 @@
 
 import * as mock from "./chain-mock";
 import { createClient } from "genlayer-js";
+import { quoteFees } from "./fees";
 import { studionet } from "genlayer-js/chains";
 import { getAddress, type Address } from "viem";
 import { notify } from "./browser-store";
@@ -25,6 +26,7 @@ import {
   MEMBERSHIP_STATUSES,
   PAGE,
   PLAN_STATUSES,
+  REQUEST_PHASES,
   REQUEST_STATUSES,
   VERDICTS,
   idNumber,
@@ -35,7 +37,10 @@ import {
   type MembershipStatus,
   type PlanStatus,
   type RequestPhase,
+  type AppealOutcome,
+  type PhaseInput,
   type RequestStatus,
+  type Side,
   type Verdict,
 } from "./rules";
 import type { Arg, Call, DemoReplyAnswer, DemoStatus, Membership, MyIds, Plan, PlanPage, PlanRow, ReadResult, Reply, Request, Rules, Stats, TxStatus, WriteFn } from "./types";
@@ -159,7 +164,11 @@ const memberStatus = (v: unknown): MembershipStatus =>
 const requestStatus = (v: unknown): RequestStatus => (REQUEST_STATUSES.includes(str(v) as RequestStatus) ? (str(v) as RequestStatus) : "open");
 const verdictOf = (v: unknown): Verdict => (VERDICTS.includes(str(v) as Verdict) ? (str(v) as Verdict) : "unclear");
 const M_PHASES: MembershipPhase[] = ["running", "cancelled", "due", "unknown", "cancelling", "refunded", "served"];
-const R_PHASES: RequestPhase[] = ["reply", "lapse", "closed", "unknown"];
+const R_PHASES: RequestPhase[] = REQUEST_PHASES;
+const verdictOrNone = (v: unknown): Verdict | "" => (VERDICTS.includes(str(v) as Verdict) ? (str(v) as Verdict) : "");
+const sideOf = (v: unknown): Side | "" => (str(v) === "member" || str(v) === "provider" ? (str(v) as Side) : "");
+const OUTCOMES: AppealOutcome[] = ["upheld", "dismissed", "pending"];
+const outcomeOf = (v: unknown): AppealOutcome => (OUTCOMES.includes(str(v) as AppealOutcome) ? (str(v) as AppealOutcome) : "");
 const mPhase = (v: unknown): MembershipPhase => (M_PHASES.includes(str(v) as MembershipPhase) ? (str(v) as MembershipPhase) : "unknown");
 const rPhase = (v: unknown): RequestPhase => (R_PHASES.includes(str(v) as RequestPhase) ? (str(v) as RequestPhase) : "unknown");
 
@@ -172,6 +181,8 @@ export function mapPlanRow(r: Row, id = ""): PlanRow {
     feeAtto: atto(r.fee),
     period: secs(r.period),
     replyWindow: secs(r.reply_window),
+    appealWindow: secs(r.appeal_window),
+    bondAtto: atto(r.bond),
     openedAt: secs(r.opened_at),
     closedAt: secs(r.closed_at),
     members: num(r.members),
@@ -207,7 +218,8 @@ export function mapMembership(r: Row, id = ""): Membership {
 }
 
 export function mapRequest(r: Row, id = ""): Request {
-  const replies: Reply[] = rowsOf(r.replies).map((x) => ({ text: str(x.text), verdict: verdictOf(x.verdict), at: secs(x.at) }));
+  const replies: Reply[] = rowsOf(r.replies).map((x) => ({ text: str(x.text), verdict: verdictOf(x.verdict), at: secs(x.at), appealed: outcomeOf(x.appealed) }));
+  const a = asRow(r.appeal);
   return {
     id: str(r.request ?? id),
     membership: str(r.membership),
@@ -220,9 +232,30 @@ export function mapRequest(r: Row, id = ""): Request {
     phase: rPhase(r.phase),
     sentAt: secs(r.sent_at),
     deadline: secs(r.deadline),
+    start: secs(r.start),
     end: secs(r.end),
     replies,
     repliesLeft: num(r.replies_left),
+    verdict: verdictOrNone(r.verdict),
+    judgedAt: secs(r.judged_at),
+    appealUntil: secs(r.appeal_until),
+    appealWindow: secs(r.appeal_window),
+    bondAtto: atto(r.bond),
+    canAppeal: sideOf(r.can_appeal),
+    appeal: {
+      appellant: sideOf(a.appellant),
+      reply: num(a.reply),
+      reason: str(a.reason),
+      bondAtto: atto(a.bond),
+      verdict: verdictOrNone(a.verdict),
+      outcome: outcomeOf(a.outcome),
+      at: secs(a.at),
+      decidedAt: secs(a.decided_at),
+    },
+    appeals: num(r.appeals),
+    prorataMemberAtto: atto(r.prorata_member),
+    prorataProviderAtto: atto(r.prorata_provider),
+    membershipStatus: memberStatus(r.membership_status),
     feeAtto: atto(r.fee),
     heldAtto: atto(r.held),
     refundedAtto: atto(r.refunded),
@@ -249,7 +282,14 @@ export function mapStats(r: Row): Stats {
     collections: num(r.collections),
     collectedAtto: atto(r.collected),
     heldAtto: atto(r.held),
-    refusedJoins: num(r.refused_joins),
+    appeals: num(r.appeals),
+    upheld: num(r.upheld),
+    dismissed: num(r.dismissed),
+    bondsHeldAtto: atto(r.bonds_held),
+    bondsBackAtto: atto(r.bonds_back),
+    bondsPaidAtto: atto(r.bonds_paid),
+    balanceAtto: atto(r.balance),
+    refusedPayments: num(r.refused_payments),
     returnedAtto: atto(r.returned),
   };
 }
@@ -259,8 +299,13 @@ export const membershipPhaseNow = (m: { status: MembershipStatus; end: number },
   membershipPhase(m.status, m.end, nowSeconds);
 
 /** The request's phase on the browser's clock. */
-export const requestPhaseNow = (r: { status: RequestStatus; deadline: number }, nowSeconds: number): RequestPhase =>
-  requestPhase(r.status, r.deadline, nowSeconds);
+export const requestPhaseNow = (
+  r: { status: RequestStatus; deadline: number; appealUntil: number; appealWindow: number; verdict: Verdict | ""; replies: unknown[] | number },
+  nowSeconds: number,
+): RequestPhase => {
+  const input: PhaseInput = { ...r, replies: typeof r.replies === "number" ? r.replies : r.replies.length };
+  return requestPhase(input, nowSeconds);
+};
 
 // ---- reads: one function per view ---------------------------------------------------------------------
 
@@ -343,7 +388,7 @@ export async function readRules(): Promise<ReadResult<Rules>> {
 export { calls } from "./calls";
 
 /** True for the one call the validators judge with their models: the rail then shows their votes and says what they read. */
-export const isJudged = (fn: WriteFn) => fn === "reply";
+export const isJudged = (fn: WriteFn) => fn === "reply" || fn === "decide_appeal";
 
 const WRONG_CHAIN = (chainId: number | null) =>
   `Your wallet is on ${chainName(chainId)}. Switch it to GenLayer Studio (chain 61999) before signing.`;
@@ -360,11 +405,14 @@ export async function write(call: Call): Promise<string> {
   const chainId = await getChainId(signer.provider);
   if (chainId !== CHAIN_ID) throw new Error(WRONG_CHAIN(chainId));
   const client = createClient({ chain: studio, account: signer.address as Address, provider: signer.provider });
+  // Studio v0.123: the fee quote goes with the call (lib/fees.ts); the wallet shows it on top of any value.
+  const fees = await quoteFees(client);
   const hash = await client.writeContract({
     address: address as Address,
     functionName: call.fn,
-    args: call.args,
+    args: call.args as never,
     value: call.value ?? 0n,
+    fees,
   });
   if (typeof hash !== "string" || !hash.startsWith("0x")) throw new Error("The wallet returned no transaction hash.");
   return hash;
@@ -428,6 +476,29 @@ export function replyOutcome(s: TxStatus | null): { verdict: Verdict; status: Re
   return { verdict: str(s.result.verdict) as Verdict, status: requestStatus(s.result.status), refundedAtto: atto(s.result.refunded) };
 }
 
+/** appeal()'s return: sent (with the side), or refused with the bond that came back. */
+export function appealOutcome(s: TxStatus | null): { kind: "sent"; appellant: Side } | { kind: "refused"; reason: string; returnedAtto: string } | { kind: "unknown" } {
+  if (!stored(s) || !s.result) return { kind: "unknown" };
+  if (s.result.ok === true) return { kind: "sent", appellant: (sideOf(s.result.appellant) || "member") as Side };
+  if (s.result.ok === false) return { kind: "refused", reason: sentence(str(s.result.reason)), returnedAtto: atto(s.result.returned) };
+  return { kind: "unknown" };
+}
+
+/** decide_appeal()'s return: the second reading, the outcome, the verdict that stands and where the bond went. */
+export function decideOutcome(s: TxStatus | null): { second: Verdict; outcome: "upheld" | "dismissed"; verdict: Verdict; bondTo: string; refundedAtto: string; status: RequestStatus } | null {
+  if (!ok(s)) return null;
+  const outcome = str(s.result.outcome);
+  if (outcome !== "upheld" && outcome !== "dismissed") return null;
+  return {
+    second: verdictOf(s.result.appeal_verdict),
+    outcome,
+    verdict: verdictOf(s.result.verdict),
+    bondTo: addr(s.result.bond_to),
+    refundedAtto: atto(s.result.refunded),
+    status: requestStatus(s.result.status),
+  };
+}
+
 /** True when GEN moves to or from somebody because of this call, so balances are watched afterwards. */
 export function movesMoney(s: TxStatus): boolean {
   const r = s.result;
@@ -435,7 +506,8 @@ export function movesMoney(s: TxStatus): boolean {
   if (r.ok === false) return atto(r.returned) !== "0";
   if (r.ok !== true) return false;
   if (str(r.status) === "live" && r.membership) return true; // a join
-  if (atto(r.refunded) !== "0") return true; // a stall or a lapse
+  if (atto(r.refunded) !== "0") return true; // a settled verdict or a lapse
+  if (atto(r.bond) !== "0" && r.bond !== undefined) return true; // an appeal sent or read
   return str(r.status) === "served"; // a collect
 }
 

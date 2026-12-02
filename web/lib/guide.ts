@@ -10,7 +10,8 @@
 // here may promise what contracts/exit_clause.py does not do.
 
 import { clockTime, gen, span, windowLabel } from "./format.ts";
-import type { MembershipStatus, RequestStatus } from "./rules.ts";
+import { FEE_NOTE } from "./fees.ts";
+import type { AppealOutcome, MembershipStatus, RequestStatus, Side, Verdict } from "./rules.ts";
 import type { WriteFn } from "./types.ts";
 
 /** Who is looking: the member who holds the membership, the provider of its plan, or anyone else. */
@@ -110,6 +111,12 @@ function moneyBeforeSigning(fn: WriteFn, fee: string, held: string): string {
       return `The member's ${fee} stays held by the contract while the reply is judged.`;
     case "lapse":
       return `${fee} is held by the contract; the lapse sends it back to the member.`;
+    case "appeal":
+      return "The bond is still in your wallet; it leaves only when you confirm. The fee stays held by the contract.";
+    case "decide_appeal":
+      return "The fee and the bond stay held by the contract while the appeal is read; reading it sends no GEN from you.";
+    case "finalize":
+      return "The fee is held by the contract; finalizing moves it as the verdict says. It sends no GEN from you.";
     case "collect":
       return `${held} is held by the contract; collecting sends it to the provider.`;
     case "close_plan":
@@ -148,6 +155,7 @@ export function signGuide(s: SignInput): Guide {
     leave: "Stay on this page until you have answered the wallet; this page then follows the transaction for you.",
     canLeave: false,
     money,
+    note: FEE_NOTE,
   });
 }
 
@@ -285,36 +293,202 @@ export type ThreadInput = {
   demoReason?: string;
   /** a reply of this thread is being read by the validators right now */
   judging?: "busy" | "late";
-  /** a lapse or a collect of this thread is on its way */
-  sending?: "lapse" | "collect";
+  /** a lapse, a collect, a finalize or an appeal of this thread is on its way */
+  sending?: "lapse" | "collect" | "finalize" | "appeal";
+  /** the appeal of this thread is being read by the validators right now */
+  deciding?: "busy" | "late";
+  /** the verdict that stands now; "" before the first reply */
+  verdict?: Verdict | "";
+  /** when the appeal window of the standing verdict closes; 0 when there is none */
+  appealUntil?: number;
+  /** the plan's appeal window in seconds; 0 when it takes no appeals */
+  appealWindow?: number;
+  bondAtto?: string;
+  /** the side that may appeal now, by the contract's rule; "" when nobody may */
+  canAppeal?: Side | "";
+  /** the appeal on this request: who sent it and how it ended */
+  appellant?: Side | "";
+  appealOutcome?: AppealOutcome;
+  /** what an honoured verdict gives back to the member, and what stays for the provider */
+  prorataMemberAtto?: string;
+  prorataProviderAtto?: string;
   mock?: boolean;
 };
 
 /** The membership status a request implies when the membership itself was not read. */
 export function memberStatusOf(r: { status: RequestStatus; heldAtto: string }): MembershipStatus {
-  if (r.status === "open") return "cancelling";
+  if (r.status === "open" || r.status === "judged" || r.status === "appealed") return "cancelling";
   if (r.status === "honoured") return r.heldAtto !== "0" ? "cancelled" : "served";
   return "refunded";
 }
+
+/** "0.37 GEN back to the member, 0.13 GEN for the provider": the pro-rata split of an honoured verdict. */
+function split(t: ThreadInput): { back: string; kept: string } {
+  const back = t.prorataMemberAtto ?? "";
+  const kept = t.prorataProviderAtto ?? "";
+  return back && kept ? { back: gen(back), kept: gen(kept) } : { back: "the unused part", kept: "the used part" };
+}
+
+/** When a settled verdict moves the money: at once, or once the appeal window closes. */
+const settles = (t: ThreadInput) => ((t.appealWindow ?? 0) > 0 ? "once the appeal window after the verdict closes" : "in the same transaction");
 
 /** Where the fee of an open request is, and where each ending sends it. */
 function moneyOpen(t: ThreadInput): string {
   const fee = gen(t.feeAtto);
   const at = clockTime(t.end, t.now);
+  const { back, kept } = split(t);
   if (t.role === "member")
-    return `Your ${fee} is held by the contract. A stalled reply or a lapse sends it back to you; an honoured reply keeps it for the provider until the period ends at ${at}.`;
+    return `Your ${fee} is held by the contract. A stalled reply or a lapse sends all of it back to you; an honoured reply sends ${back} back to you ${settles(t)} and keeps ${kept} for the provider until the period ends at ${at}.`;
   if (t.role === "provider")
-    return `The member's ${fee} is held by the contract. An honoured reply keeps it for you until the period ends at ${at}; a stalled reply or a lapse sends it back to the member.`;
-  return `The member's ${fee} is held by the contract. An honoured reply keeps it for the provider until the period ends at ${at}; a stalled reply or a lapse sends it back to the member.`;
+    return `The member's ${fee} is held by the contract. An honoured reply keeps ${kept} for you until the period ends at ${at} and sends ${back} back to the member; a stalled reply or a lapse sends all of it back to the member.`;
+  return `The member's ${fee} is held by the contract. An honoured reply keeps ${kept} for the provider until the period ends at ${at} and sends ${back} back to the member; a stalled reply or a lapse sends all of it back to the member.`;
 }
 
-/** Where the fee is while a reply is read: the stamp decides in the same transaction. */
+/** Where the fee is while a reply is read: the stamp decides, and the money moves at once or after the appeal window. */
 function moneyJudging(t: ThreadInput): string {
   const fee = gen(t.feeAtto);
   const at = clockTime(t.end, t.now);
-  if (t.role === "member") return `Your ${fee} is held by the contract. Stalled: it comes back to you in the same transaction. Honoured: it stays held for the provider until ${at}.`;
-  if (t.role === "provider") return `The member's ${fee} is held by the contract. Honoured: it stays held for you until ${at}. Stalled: it goes back to the member at once.`;
-  return `The member's ${fee} is held by the contract. Honoured: it stays held for the provider until ${at}. Stalled: it goes back to the member at once.`;
+  const { back, kept } = split(t);
+  const when = settles(t);
+  if (t.role === "member") return `Your ${fee} is held by the contract. Stalled: all of it comes back to you ${when}. Honoured: ${back} comes back to you ${when} and ${kept} stays held for the provider until ${at}.`;
+  if (t.role === "provider") return `The member's ${fee} is held by the contract. Honoured: ${kept} stays held for you until ${at} and ${back} goes back to the member ${when}. Stalled: all of it goes back to the member ${when}.`;
+  return `The member's ${fee} is held by the contract. Honoured: ${kept} stays held for the provider until ${at} and ${back} goes back to the member ${when}. Stalled: all of it goes back to the member ${when}.`;
+}
+
+/** Where the money goes once a judged verdict settles, in one sentence. */
+function moneyOnSettle(t: ThreadInput, verdict: Verdict): string {
+  const fee = gen(t.feeAtto);
+  const w = words(t.role);
+  const { back, kept } = split(t);
+  if (verdict === "stalled") return `${fee} is held by the contract; when the verdict settles all of it goes back to ${w.memberWallet}.`;
+  return `${fee} is held by the contract; when the verdict settles ${back} goes back to ${w.memberWallet} and ${kept} stays held for ${w.provider === "you" ? "you" : "the provider"} until the period ends at ${clockTime(t.end, t.now)}.`;
+}
+
+const SIDE_WANTS: Record<Side, Verdict> = { member: "stalled", provider: "honoured" };
+
+/** A judged or appealed thread: the appeal window, the appeal waiting to be read, or the window closed. */
+function appealGuide(t: ThreadInput): Guide | null {
+  const w = words(t.role);
+  const at = (x: number) => clockTime(x, t.now);
+  const left = (x: number) => span(x - t.now);
+  const stays = keep(t.id, t.role);
+  const verdict = (t.verdict || "unclear") as Verdict;
+  const until = t.appealUntil ?? 0;
+  const bond = gen(t.bondAtto ?? "0");
+  if (t.deciding)
+    return make({
+      id: t.deciding === "late" ? "deciding-late" : "deciding",
+      tone: t.deciding === "late" ? "late" : "busy",
+      waitsFor: "validators",
+      now: t.deciding === "late" ? "The validators are still reading the appeal" : "The validators are reading the reply again, with the appeal's reason",
+      time: t.deciding === "late" ? "Over 3 minutes so far. Studio is slow at times; the outcome still lands here by itself." : ONE_TO_TWO(t.mock),
+      need: NOTHING_NEEDED,
+      leave: `${stays}; the outcome lands on the thread whether or not this page is open.`,
+      canLeave: true,
+      money: `The fee and the ${bond} bond are held by the contract. Upheld: the bond goes back to the appellant and the money moves as the new verdict says. Dismissed: the bond goes to the other side. Either way it is final.`,
+    });
+  if (t.sending === "appeal")
+    return make({
+      id: "appeal-sending",
+      tone: "busy",
+      waitsFor: "validators",
+      now: `Your appeal of ${t.id} is on its way`,
+      time: `${ABOUT_30(t.mock)} No model reads it yet; Read the appeal does that next.`,
+      need: NOTHING_NEEDED,
+      leave: `${stays}; the appeal lands whether or not this page is open.`,
+      canLeave: true,
+      money: `${bond} goes with this transaction and is held by the contract with the fee; a refused appeal sends the bond back in the same transaction.`,
+    });
+  if (t.sending === "finalize")
+    return make({
+      id: "finalize-sending",
+      tone: "busy",
+      waitsFor: "validators",
+      now: `Finalizing ${t.id}: the ${verdict} verdict moves the money`,
+      time: `${ABOUT_30(t.mock)} No model is asked.`,
+      need: NOTHING_NEEDED,
+      leave: `${stays}; it lands whether or not this page is open.`,
+      canLeave: true,
+      money: moneyOnSettle(t, verdict),
+    });
+  if (t.status === "appealed") {
+    const side = t.appellant || "member";
+    const mine = t.role === side;
+    return make({
+      id: "appeal-in",
+      tone: "ready",
+      waitsFor: "anyone",
+      kicker: `Appealed by the ${side} · waiting to be read`,
+      now: `${mine ? "Your" : `The ${side}'s`} appeal is in: the reply is read once more, with the reason, and that reading is final`,
+      time: "Read the appeal is open now, with no deadline; the validators then take 1 to 2 minutes.",
+      need: `Anyone may press Read the appeal${t.role === "visitor" ? ", you included" : ""}; the outcome is the same whoever sends it.`,
+      leave: `${stays}; nothing moves until someone presses Read the appeal.`,
+      canLeave: true,
+      money: `The fee and the ${bond} bond are held by the contract. If the second reading says ${SIDE_WANTS[side]}, the bond goes back to the ${side}; otherwise it goes to the other side.`,
+    });
+  }
+  if (t.status === "judged" && t.now < until) {
+    const loser = t.canAppeal || (verdict === "honoured" ? "member" : "provider");
+    const mine = t.role === loser;
+    return make({
+      id: mine ? "appeal-yours" : "appeal-window",
+      tone: "clock",
+      waitsFor: mine ? "you" : loser === "member" ? "member" : "provider",
+      kicker: `Stamped ${verdict} · appeal window open`,
+      now: mine
+        ? `Stamped ${verdict}: you may appeal it once, with a ${bond} bond and a short reason`
+        : `Stamped ${verdict}: the ${loser} may appeal it once until ${at(until)}`,
+      time: `The appeal window closes at ${at(until)}, in ${left(until)}. Then anyone may press Finalize.`,
+      need: mine
+        ? `Appeal below if you think the reading was wrong; otherwise nothing, and the verdict settles after ${at(until)}. Upheld returns your bond; dismissed gives it to the ${loser === "member" ? "provider" : "member"}.`
+        : t.role === "visitor"
+          ? "Nothing; only the side the verdict went against may appeal."
+          : NOTHING_NEEDED,
+      leave: `${stays}. Nothing moves until the window closes or an appeal is read.`,
+      canLeave: true,
+      money: moneyOnSettle(t, verdict),
+      left: until - t.now,
+      leftLabel: "until the appeal window closes",
+    });
+  }
+  if (t.status === "judged")
+    return make({
+      id: "finalize-ready",
+      tone: "ready",
+      waitsFor: t.role === "visitor" ? "anyone" : "you",
+      kicker: `Stamped ${verdict} · nobody appealed`,
+      now: `The appeal window closed with no appeal: the ${verdict} verdict can be settled`,
+      time: "Finalize is open now, with no deadline; about 30 seconds once sent. No model is asked.",
+      need: `Anyone may press Finalize ${t.id}${t.role === "visitor" ? ", you included" : ""}; the money goes where the verdict says, whoever sends it.`,
+      leave: `${stays}; nothing moves until someone presses Finalize.`,
+      canLeave: true,
+      money: moneyOnSettle(t, verdict),
+    });
+  // An unclear reply whose appeal window outlives the reply window: lapse waits for it.
+  if (t.status === "open" && t.now >= t.deadline && t.now < until) {
+    const mine = t.role === "provider";
+    return make({
+      id: "unclear-appeal",
+      tone: "clock",
+      waitsFor: mine ? "you" : "provider",
+      kicker: "Stamped unclear · the provider may appeal",
+      now: mine
+        ? `The reply window closed on an unclear stamp: you may appeal it once, with a ${bond} bond, until ${at(until)}`
+        : `The reply window closed on an unclear stamp; the provider may appeal it until ${at(until)}`,
+      time: `Lapse opens at ${at(until)}, in ${left(until)}, unless the provider appeals.`,
+      need: mine
+        ? "Appeal below if you think the reply honoured the cancellation; otherwise nothing."
+        : t.role === "member"
+          ? `Nothing until ${at(until)}. Then press Lapse and ${gen(t.feeAtto)} comes back to you.`
+          : NOTHING_NEEDED,
+      leave: `${stays}.`,
+      canLeave: true,
+      money: `${gen(t.feeAtto)} is held by the contract; a lapse sends all of it back to ${w.memberWallet}.`,
+      left: until - t.now,
+      leftLabel: "until lapse opens",
+    });
+  }
+  return null;
 }
 
 /** Every state of one cancellation thread, for the member, the provider or anyone else. */
@@ -364,6 +538,9 @@ export function threadGuide(t: ThreadInput): Guide {
       canLeave: true,
       money: moneyJudging(t),
     });
+
+  const appealed = appealGuide(t);
+  if (appealed) return appealed;
 
   if (t.status === "open") {
     const replyPhase = t.now < t.deadline;
@@ -591,9 +768,10 @@ export function threadGuide(t: ThreadInput): Guide {
               : `${stays}.`,
         canLeave: true,
         money:
-          t.role === "provider"
+          (t.refundedAtto !== "0" ? `${gen(t.refundedAtto)}, the unused part, already went back to ${w.memberWallet}. ` : "") +
+          (t.role === "provider"
             ? `${held} is held by the contract for you until ${at(t.end)}; Collect then sends it to you.`
-            : `${held} is held by the contract for the provider until ${at(t.end)}. Then anyone may press Collect and it goes to the provider.`,
+            : `${held} is held by the contract for the provider until ${at(t.end)}. Then anyone may press Collect and it goes to the provider.`),
         left: t.end - t.now,
         leftLabel: "until collect opens",
       });
@@ -635,11 +813,12 @@ export function threadGuide(t: ThreadInput): Guide {
       leave: record,
       canLeave: true,
       money:
-        t.role === "member"
-          ? `${paid} went to the provider for the period you had; nothing is held any more.`
+        (t.refundedAtto !== "0" ? `${gen(t.refundedAtto)} went back to ${w.memberWallet} pro-rata. ` : "") +
+        (t.role === "member"
+          ? `${paid} went to the provider for the part of the period you used; nothing is held any more.`
           : t.role === "provider"
             ? `${paid} was paid to you; nothing is held any more.`
-            : `${paid} went to the provider; nothing is held any more.`,
+            : `${paid} went to the provider; nothing is held any more.`),
     });
   }
   const back = gen(t.refundedAtto !== "0" ? t.refundedAtto : t.feeAtto);
@@ -657,7 +836,7 @@ export function threadGuide(t: ThreadInput): Guide {
     canLeave: true,
     money:
       t.role === "member"
-        ? `${back} went back to your wallet ${stalled ? "in the same transaction as the verdict" : "by rule"}.`
+        ? `${back} went back to your wallet ${stalled ? "when the verdict settled" : "by rule"}.`
         : t.role === "provider"
           ? `${back} went back to the member; nothing of this period reaches you.`
           : `${back} went back to the member.`,
@@ -672,7 +851,19 @@ export function threadLine(t: ThreadInput): string {
   const m = t.role === "member";
   const p = t.role === "provider";
   if (t.judging) return `The validators are reading a reply · usually 1 to 2 minutes${m || p ? " · nothing to do, you can leave" : ""}`;
+  if (t.deciding) return `The validators are reading the appeal · usually 1 to 2 minutes${m || p ? " · nothing to do, you can leave" : ""}`;
+  if (t.status === "appealed") return `Appealed by the ${t.appellant || "member"} · anyone may press Read the appeal`;
+  if (t.status === "judged") {
+    const until = t.appealUntil ?? 0;
+    if (t.now < until) {
+      const loser = t.canAppeal || (t.verdict === "honoured" ? "member" : "provider");
+      return t.role === loser ? `Stamped ${t.verdict} · you may appeal until ${at(until)}` : `Stamped ${t.verdict} · appeal window open until ${at(until)}`;
+    }
+    return `Stamped ${t.verdict} · nobody appealed; anyone may press Finalize`;
+  }
   if (t.status === "open") {
+    if (t.now >= t.deadline && t.now < (t.appealUntil ?? 0))
+      return p ? `Unclear · you may appeal until ${at(t.appealUntil ?? 0)}` : `Unclear · the provider may appeal until ${at(t.appealUntil ?? 0)}; then Lapse opens`;
     if (t.now >= t.deadline)
       return m ? `Window closed · press Lapse to get ${fee} back` : `Window closed · anyone may lapse it; ${fee} goes back to the member`;
     if (t.replies === 0)
@@ -750,7 +941,7 @@ export function membershipGuide(m: MembershipInput): Guide {
         : `${NOTHING_NEEDED} Open ${m.request} to follow it.`,
       leave: `You can close this page; ${m.request || m.id} stays under My memberships.`,
       canLeave: true,
-      money: `Your ${fee} is held by the contract until the cancellation closes: a stalled reply or a lapse sends it back to you, an honoured one keeps it for the provider.`,
+      money: `Your ${fee} is held by the contract until the cancellation settles: a stalled reply or a lapse sends all of it back to you, an honoured one sends the unused part back to you and keeps the used part for the provider.`,
       left: m.deadline ? m.deadline - m.now : undefined,
       leftLabel: m.deadline ? "until lapse opens" : undefined,
     });
@@ -815,7 +1006,7 @@ export function membershipLine(m: MembershipInput): string {
   const at = (x: number) => clockTime(x, m.now);
   if (m.status === "live" && m.now < m.end) return `Live until ${at(m.end)} · nothing to do; ${fee} held until then`;
   if (m.status === "cancelling")
-    return m.deadline ? `Cancellation ${m.request} open · waits for the provider until ${at(m.deadline)}` : `Cancellation ${m.request} open · waits for the provider's reply`;
+    return m.deadline ? `Cancellation ${m.request} open · waits for the provider until ${at(m.deadline)}` : `Cancellation ${m.request} open · see its thread`;
   if (m.status === "cancelled" && m.now < m.end) return `Honoured · nothing to do; ${held} held for the provider until ${at(m.end)}`;
   if (m.status === "cancelled" || m.status === "live") return `Period over · anyone may collect ${held} for the provider; nothing for you to do`;
   if (m.status === "refunded") return `Closed · ${gen(m.refundedAtto !== "0" ? m.refundedAtto : m.feeAtto)} came back to you`;
@@ -858,7 +1049,7 @@ export function deskGuide(d: DeskInput): Guide | null {
       need: n ? `${NOTHING_NEEDED} ${n} other cancellation${n === 1 ? "" : "s"} still wait${n === 1 ? "s" : ""} for your reply below.` : NOTHING_NEEDED,
       leave: "You can close this page; the stamp lands on the thread whether or not this page is open.",
       canLeave: true,
-      money: "The member's fee stays held by the contract until the stamp: honoured keeps it for you to the period's end, stalled sends it back to the member.",
+      money: "The member's fee stays held by the contract until the stamp settles: honoured keeps the used part for you to the period's end and sends the unused part back, stalled sends all of it back to the member.",
     });
   if (n) {
     const first = d.due.reduce((a, b) => (b.deadline < a.deadline ? b : a));

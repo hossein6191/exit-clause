@@ -24,6 +24,11 @@ import {
   pyStrip,
   replyProblem,
   requestPhase,
+  prorata,
+  losingSide,
+  appealResult,
+  bondProblem,
+  appealWindowProblem,
   sentence,
   stampOfReply,
   stepsDone,
@@ -73,6 +78,25 @@ test("the fee, the period and the window refuse in the contract's words", () => 
   assert.equal(windowProblem(Number.NaN), "the reply window is 300 to 1209600 seconds");
 });
 
+test("the pro-rata part rounds down, sums to the fee, and the appeal goes the contract's way", () => {
+  assert.equal(prorata(10n ** 18n, 0, 900, 60), (10n ** 18n * 840n) / 900n);
+  assert.equal(prorata(10n ** 18n, 0, 900, 0), 10n ** 18n, "sent at the start: all of it back");
+  assert.equal(prorata(10n ** 18n, 0, 900, 900), 0n, "sent at the end: nothing back");
+  assert.equal(prorata(7n, 0, 3, 1), 4n, "7 * 2 // 3 = 4, the atto of rounding stays with the provider");
+  assert.equal(prorata(10n ** 18n, 100, 100, 50), 0n);
+  assert.equal(losingSide("honoured"), "member");
+  assert.equal(losingSide("stalled"), "provider");
+  assert.equal(losingSide("unclear"), "provider");
+  assert.deepEqual(appealResult("member", "honoured", "stalled"), { outcome: "upheld", final: "stalled" });
+  assert.deepEqual(appealResult("member", "honoured", "unclear"), { outcome: "dismissed", final: "honoured" });
+  assert.deepEqual(appealResult("provider", "stalled", "honoured"), { outcome: "upheld", final: "honoured" });
+  assert.deepEqual(appealResult("provider", "unclear", "stalled"), { outcome: "dismissed", final: "stalled" });
+  assert.equal(bondProblem(10n ** 16n - 1n, 10n ** 17n), "the appeal bond is a whole number of atto from 10000000000000000 (0.01 GEN) to the fee");
+  assert.equal(bondProblem(10n ** 17n, 10n ** 17n), "");
+  assert.equal(appealWindowProblem(0), "");
+  assert.equal(appealWindowProblem(299), "the appeal window is 0 (no appeals) or 300 to 604800 seconds");
+});
+
 test("phases follow the contract's views on any clock", () => {
   assert.equal(membershipPhase("live", 100, 50), "running");
   assert.equal(membershipPhase("live", 100, 100), "due");
@@ -80,9 +104,17 @@ test("phases follow the contract's views on any clock", () => {
   assert.equal(membershipPhase("cancelled", 100, 101), "due");
   assert.equal(membershipPhase("cancelling", 100, 500), "cancelling");
   assert.equal(membershipPhase("live", 100, -1), "unknown");
-  assert.equal(requestPhase("open", 100, 99), "reply");
-  assert.equal(requestPhase("open", 100, 100), "lapse");
-  assert.equal(requestPhase("stalled", 100, 1), "closed");
+  const r = (status, extra = {}) => ({ status, deadline: 100, appealUntil: 0, appealWindow: 60, verdict: "", replies: 0, ...extra });
+  assert.equal(requestPhase(r("open"), 99), "reply");
+  assert.equal(requestPhase(r("open"), 100), "lapse");
+  assert.equal(requestPhase(r("stalled"), 1), "closed");
+  assert.equal(requestPhase(r("judged", { appealUntil: 150, verdict: "honoured", replies: 1 }), 149), "appeal");
+  assert.equal(requestPhase(r("judged", { appealUntil: 150, verdict: "honoured", replies: 1 }), 150), "finalize");
+  assert.equal(requestPhase(r("appealed", { verdict: "stalled", replies: 1 }), 500), "decide");
+  // An unclear reply's appeal window outlives the reply window: lapse waits for it.
+  assert.equal(requestPhase(r("open", { appealUntil: 130, verdict: "unclear", replies: 1 }), 120), "appeal");
+  assert.equal(requestPhase(r("open", { appealUntil: 130, verdict: "unclear", replies: 1 }), 130), "lapse");
+  assert.equal(requestPhase(r("open", { appealUntil: 0, verdict: "unclear", replies: 2 }), 50), "wait");
   assert.equal(isOver("refunded", 999, 0), true);
   assert.equal(isOver("cancelling", 0, 999), false);
   assert.equal(isOver("live", 100, 100), true);

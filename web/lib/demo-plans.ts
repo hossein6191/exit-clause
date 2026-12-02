@@ -21,6 +21,10 @@ export type DemoPlan = {
   period: number;
   /** seconds the provider has to reply */
   window: number;
+  /** seconds a verdict may be appealed for */
+  appeal: number;
+  /** the appeal bond, the same for both sides */
+  bondAtto: string;
   /** what this provider writes back to every cancellation, word for word */
   reply: string;
   /** what the in-memory contract of mock mode answers for that reply; on chain the validators decide */
@@ -35,6 +39,9 @@ const GEN = 10n ** 18n;
 
 export const DEMO_PERIOD = 15 * 60;
 export const DEMO_WINDOW = 10 * 60;
+/** Five minutes to appeal a verdict, counted from the verdict; the bond is a tenth of the gym's fee. */
+export const DEMO_APPEAL = 5 * 60;
+export const DEMO_BOND = (GEN / 20n).toString();
 
 export const DEMO_PLANS: DemoPlan[] = [
   {
@@ -43,6 +50,8 @@ export const DEMO_PLANS: DemoPlan[] = [
     feeAtto: (GEN / 2n).toString(),
     period: DEMO_PERIOD,
     window: DEMO_WINDOW,
+    appeal: DEMO_APPEAL,
+    bondAtto: DEMO_BOND,
     reply:
       "Hi, this is Ironside Gym. Your membership is cancelled as you asked. It stays active until the end of the current month and ends then. No further payments will be taken and there is nothing else you need to do.",
     expect: "honoured",
@@ -55,6 +64,8 @@ export const DEMO_PLANS: DemoPlan[] = [
     feeAtto: ((GEN * 3n) / 10n).toString(),
     period: DEMO_PERIOD,
     window: DEMO_WINDOW,
+    appeal: DEMO_APPEAL,
+    bondAtto: DEMO_BOND,
     reply:
       "Thanks for being with Northwind Stream. To cancel your premium plan, please call our customer care line on 0808 157 0192, Monday to Friday between 9am and 5pm, so that an agent can verify your account and process the cancellation.",
     expect: "stalled",
@@ -67,6 +78,8 @@ export const DEMO_PLANS: DemoPlan[] = [
     feeAtto: (GEN / 4n).toString(),
     period: DEMO_PERIOD,
     window: DEMO_WINDOW,
+    appeal: DEMO_APPEAL,
+    bondAtto: DEMO_BOND,
     reply:
       "Before you go: we would like to offer you 50% off Lingo Daily Pro for the next three months. Please reply to let us know whether you accept this offer or still wish to cancel, and we will process your request once we hear back from you.",
     expect: "stalled",
@@ -81,6 +94,8 @@ export const DEMO_PLANS: DemoPlan[] = [
     feeAtto: (GEN / 5n).toString(),
     period: DEMO_PERIOD,
     window: DEMO_WINDOW,
+    appeal: DEMO_APPEAL,
+    bondAtto: DEMO_BOND,
     reply:
       "Hello from Brightline Mobile. Your monthly plan is cancelled as you asked. Your last day of service is the final day of your current billing period, and the plan ends then. You will not be charged again and there is nothing else you need to do.",
     expect: "honoured",
@@ -93,6 +108,8 @@ export const DEMO_PLANS: DemoPlan[] = [
     feeAtto: ((GEN * 3n) / 20n).toString(),
     period: DEMO_PERIOD,
     window: DEMO_WINDOW,
+    appeal: DEMO_APPEAL,
+    bondAtto: DEMO_BOND,
     reply:
       "Thank you for your message. PageTurn Book Club memberships can only be cancelled by a signed letter sent to us by post. Please print, sign and post your cancellation letter to our membership office. We will process it once it arrives, and your membership continues until then.",
     expect: "stalled",
@@ -105,6 +122,8 @@ export const DEMO_PLANS: DemoPlan[] = [
     feeAtto: ((GEN * 2n) / 5n).toString(),
     period: DEMO_PERIOD,
     window: DEMO_WINDOW,
+    appeal: DEMO_APPEAL,
+    bondAtto: DEMO_BOND,
     reply:
       "Thanks for contacting CloudNest. Your 1 TB plan is on an annual term and can only be cancelled at the end of that term, eight months from now. Until then your plan stays active and you will keep being charged every month. We will close it when the annual term ends.",
     expect: "stalled",
@@ -117,6 +136,8 @@ export const DEMO_PLANS: DemoPlan[] = [
     feeAtto: ((GEN * 7n) / 20n).toString(),
     period: DEMO_PERIOD,
     window: DEMO_WINDOW,
+    appeal: DEMO_APPEAL,
+    bondAtto: DEMO_BOND,
     reply: "Thanks for your message. We have noted your feedback and a member of our team will be in touch.",
     expect: "unclear",
     habit: "notes your message and promises to be in touch",
@@ -128,6 +149,8 @@ export const DEMO_PLANS: DemoPlan[] = [
     feeAtto: (GEN / 4n).toString(),
     period: DEMO_PERIOD,
     window: DEMO_WINDOW,
+    appeal: DEMO_APPEAL,
+    bondAtto: DEMO_BOND,
     reply: "Done: your subscription is cancelled. Your last box ships this Friday and you will not be charged again.",
     expect: "honoured",
     habit: "confirms in one line, last box this Friday",
@@ -158,11 +181,13 @@ export function isDemoPlan(plan: { name: string; provider: string }, demoProvide
 }
 
 /** open_plan's arguments for a demo plan, in the contract's order. */
-export const openArgs = (p: { name: string; feeAtto: string; period: number; window: number }): [string, string, number, number] => [
+export const openArgs = (p: { name: string; feeAtto: string; period: number; window: number; appeal: number; bondAtto: string }): [string, string, number, number, number, string] => [
   p.name,
   p.feeAtto,
   p.period,
   p.window,
+  p.appeal,
+  p.bondAtto,
 ];
 
 /**
@@ -183,12 +208,12 @@ export function demoReplyProblem(
 }
 
 /** A plan a visitor can open as a provider with one click: every field filled, every value inside the limits. */
-export type SamplePlan = { key: string; name: string; feeAtto: string; period: number; window: number; note: string };
+export type SamplePlan = { key: string; name: string; feeAtto: string; period: number; window: number; appeal: number; bondAtto: string; note: string };
 
 export const SAMPLE_PLANS: SamplePlan[] = [
-  { key: "climb", name: "Riverside Climbing, monthly", feeAtto: (GEN / 2n).toString(), period: 30 * 86400, window: 2 * 86400, note: "a month's pass, two days to reply" },
-  { key: "coffee", name: "Daily Grind coffee club", feeAtto: (GEN / 4n).toString(), period: 7 * 86400, window: 86400, note: "a weekly bag of beans, a day to reply" },
-  { key: "chef", name: "Pocket Chef recipes, trial", feeAtto: (GEN / 10n).toString(), period: 30 * 60, window: 5 * 60, note: "a half-hour trial, five minutes to reply" },
+  { key: "climb", name: "Riverside Climbing, monthly", feeAtto: (GEN / 2n).toString(), period: 30 * 86400, window: 2 * 86400, appeal: 86400, bondAtto: (GEN / 20n).toString(), note: "a month's pass, two days to reply, a day to appeal" },
+  { key: "coffee", name: "Daily Grind coffee club", feeAtto: (GEN / 4n).toString(), period: 7 * 86400, window: 86400, appeal: 0, bondAtto: (GEN / 100n).toString(), note: "a weekly bag of beans, a day to reply, no appeals" },
+  { key: "chef", name: "Pocket Chef recipes, trial", feeAtto: (GEN / 10n).toString(), period: 30 * 60, window: 5 * 60, appeal: 5 * 60, bondAtto: (GEN / 100n).toString(), note: "a half-hour trial, five minutes to reply, five to appeal" },
 ];
 
 /** True when every text of the demo is inside the contract's limits (the unit tests also check this). */

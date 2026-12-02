@@ -43,12 +43,12 @@ export function MoneyFlow({ fee = "0.5 GEN" }: { fee?: string }) {
         <Box tone="held" title="The contract holds it" body="for the whole period. Nobody can touch it, the provider included." />
         <Arrow />
         <div className="flex flex-col gap-2">
-          <Box tone="honoured" title="To the provider, at the period's end" body="when the cancellation was honoured, or no cancellation was sent. Anyone may collect it once the period is over." />
-          <Box tone="stalled" title="Back to the member, at once" body="when a reply stalled the cancellation, or the window closed without an honoured or stalled reply (lapse)." />
+          <Box tone="honoured" title="To the provider, at the period's end" body="the used part when the cancellation was honoured (the unused part goes back to the member, pro-rata), or all of it when no cancellation was sent. Anyone may collect it once the period is over." />
+          <Box tone="stalled" title="Back to the member" body="all of it, when a stall settles (after the appeal window, or the appeal), or the window closed without an honoured or stalled reply (lapse)." />
         </div>
       </div>
       <figcaption className="mt-2 text-[12.5px] text-ink-3">
-        An unclear reply moves nothing: the provider may reply once more before the deadline. The model never sees an amount; only the stamp decides where the fee goes.
+        An unclear reply moves nothing: the provider may reply once more before the deadline. A stamp may be appealed once, with a bond that goes back if upheld and to the other side if dismissed. The model never sees an amount; only the stamp that stands decides where the fee goes.
       </figcaption>
     </figure>
   );
