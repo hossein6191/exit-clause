@@ -349,3 +349,15 @@ test("the main flow, step by step: join, cancel, honoured, the appeal window, fi
   assert.equal(g.need, NOTHING_LEFT);
   assert.match(g.money, /went to the provider/);
 });
+
+test("an honoured pro-rata close names only the provider's part, not the whole fee", () => {
+  // FEE is 0.25 GEN; 0.2 GEN went back pro-rata, so the provider got 0.05 GEN. The request page
+  // passes no collectedAtto, so the guide must work it out from the fee and the refund.
+  const over = { status: "honoured", memberStatus: "served", heldAtto: "0", refundedAtto: "200000000000000000", replies: 1 };
+  for (const role of ROLES) {
+    const g = threadGuide(thread({ ...over, role }));
+    assert.equal(g.id, "closed-served");
+    assert.match(g.money, /0\.05 GEN/, role);
+    assert.doesNotMatch(g.money, /0\.25 GEN/, role);
+  }
+});

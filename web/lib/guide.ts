@@ -802,7 +802,7 @@ export function threadGuide(t: ThreadInput): Guide {
   const closedTime = `Closed${t.closedAt ? " at " + at(t.closedAt) : ""}; nothing more will happen on this thread.`;
   const record = t.role === "visitor" ? "You can close this page." : `${stays} as a record.`;
   if (t.status === "honoured") {
-    const paid = gen(t.collectedAtto && t.collectedAtto !== "0" ? t.collectedAtto : t.feeAtto);
+    const paid = gen(t.collectedAtto && t.collectedAtto !== "0" ? t.collectedAtto : (BigInt(t.feeAtto) - BigInt(t.refundedAtto || "0")).toString());
     return make({
       id: "closed-served",
       tone: "done",
@@ -882,7 +882,7 @@ export function threadLine(t: ThreadInput): string {
     return m ? "Honoured · period over; Collect pays the provider, nothing for you to do" : p ? `Honoured · press Collect for ${held}` : `Honoured · anyone may collect ${held} for the provider`;
   }
   if (t.status === "honoured") {
-    const paid = gen(t.collectedAtto && t.collectedAtto !== "0" ? t.collectedAtto : t.feeAtto);
+    const paid = gen(t.collectedAtto && t.collectedAtto !== "0" ? t.collectedAtto : (BigInt(t.feeAtto) - BigInt(t.refundedAtto || "0")).toString());
     return m ? `Closed · ${paid} went to the provider · nothing left to do` : p ? `Closed · ${paid} paid to you` : `Closed · ${paid} went to the provider`;
   }
   const back = gen(t.refundedAtto !== "0" ? t.refundedAtto : t.feeAtto);
