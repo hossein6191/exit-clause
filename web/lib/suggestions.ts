@@ -131,3 +131,23 @@ export const REPLY_CHIPS: (Chip<string> & { kind: "honour" | "dated" | "call" | 
     value: "Hello, thanks for getting in touch. We are looking into your account and will update you shortly.",
   },
 ];
+
+/**
+ * An appeal reason, one click each, for the side the stamp went against. A reason adds no facts; each
+ * one only points at what the message and the reply say. The member appeals an honoured stamp, the
+ * provider a stalled or unclear one.
+ */
+export const APPEAL_CHIPS: { member: Chip<string>[]; provider: Chip<string>[] } = {
+  member: [
+    { label: "Not now", value: "The reply keeps the plan running and does not end it now, so the cancellation is put off rather than confirmed." },
+    { label: "Condition attached", value: "The reply attaches a condition to the cancellation, so it is not confirmed by the reply itself." },
+    { label: "No date", value: "The reply never says when the plan ends, so it does not confirm the cancellation takes effect by the end of the period." },
+    { label: "Not confirmed", value: "The reply only acknowledges the message; it never says in plain words that the membership is cancelled." },
+  ],
+  provider: [
+    { label: "It says cancelled", value: "The reply says in plain words that the membership is cancelled and asks the member for nothing more." },
+    { label: "Ends this period", value: "The reply confirms the plan ends at the end of the current period, which is what the rule allows." },
+    { label: "No call or form", value: "The reply asks for no call, chat, visit or form and makes no offer; it simply confirms the cancellation." },
+    { label: "No more charges", value: "The reply confirms the cancellation and says no further payments will be taken, with no condition attached." },
+  ],
+};

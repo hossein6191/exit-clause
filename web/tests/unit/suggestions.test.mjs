@@ -5,8 +5,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { DEMO_KEYS, DEMO_PERIOD, DEMO_PLANS, DEMO_WINDOW, SAMPLE_PLANS, demoPlansByKeys, demoTextsFit } from "../../lib/demo-plans.ts";
-import { MAX_REPLY, MIN_REPLY, feeProblem, messageProblem, nameProblem, periodProblem, plain, pyStrip, replyProblem, windowProblem } from "../../lib/rules.ts";
-import { FEE_CHIPS, MESSAGE_CHIPS, NAME_CHIPS, PERIOD_CHIPS, REPLY_CHIPS, WINDOW_CHIPS } from "../../lib/suggestions.ts";
+import { MAX_REPLY, MIN_REPLY, feeProblem, reasonProblem, messageProblem, nameProblem, periodProblem, plain, pyStrip, replyProblem, windowProblem } from "../../lib/rules.ts";
+import { APPEAL_CHIPS, FEE_CHIPS, MESSAGE_CHIPS, NAME_CHIPS, PERIOD_CHIPS, REPLY_CHIPS, WINDOW_CHIPS } from "../../lib/suggestions.ts";
 
 test("twelve plan names, none a demo plan's name, each a valid name", () => {
   assert.equal(NAME_CHIPS.length, 12);
@@ -131,4 +131,16 @@ test("ONLY picks demo plans by key, and an unknown key is named", () => {
   assert.deepEqual(demoPlansByKeys("FitPulse").plans.map((p) => p.key), ["fitpulse"]);
   assert.match(demoPlansByKeys("fitpulse,gymm").problem, /unknown plan key: gymm/);
   assert.match(demoPlansByKeys(" , ").problem, /at least one/);
+});
+
+test("appeal reasons: four for each side, each distinct and inside the limits as the form sends it", () => {
+  for (const side of ["member", "provider"]) {
+    const chips = APPEAL_CHIPS[side];
+    assert.equal(chips.length, 4, side);
+    assert.equal(new Set(chips.map((c) => c.label)).size, 4, `${side}: every label differs`);
+    for (const c of chips) {
+      assert.equal(reasonProblem(c.value), "", c.label);
+      assert.equal(plain(c.value), c.value, `${c.label} is sent as written`);
+    }
+  }
 });

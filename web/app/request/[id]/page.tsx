@@ -58,7 +58,7 @@ import {
   wanted,
   type MembershipStatus,
 } from "@/lib/rules";
-import { REPLY_CHIPS } from "@/lib/suggestions";
+import { APPEAL_CHIPS, REPLY_CHIPS } from "@/lib/suggestions";
 import { DEMO_REPLY_LABEL, demoAsked, demoAskedAt, demoSkipped, parseRemembered, rememberTx, rememberedRaw, setDemoAsked } from "@/lib/tx-memory";
 import type { Call, Request, TxStatus } from "@/lib/types";
 
@@ -571,7 +571,8 @@ function RequestBody({
                   className="block min-h-[72px] w-full resize-y rounded-t-[8px] border-0 bg-pane px-3 py-2 text-[14.5px] leading-relaxed focus-visible:outline-2 focus-visible:-outline-offset-2"
                 />
                 <div className="border-t border-line-soft px-3 py-2.5">
-                  <p id="appeal-help" className="text-xs text-ink-3">
+                  <Suggest label="Suggested reasons" chips={APPEAL_CHIPS[loser === "member" ? "member" : "provider"]} onPick={setReason} isOn={(v) => v === reason} />
+                  <p id="appeal-help" className="mt-2 text-xs text-ink-3">
                     <span className="mono">{[...plainReason].length}</span> / {MAX_REASON} characters, at least {MIN_REASON}, printable ASCII on one line.
                     {reasonIssue && <span className="text-postal-ink"> {reasonIssue.charAt(0).toUpperCase() + reasonIssue.slice(1)}.</span>}
                   </p>
